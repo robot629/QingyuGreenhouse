@@ -1,0 +1,31 @@
+(node:47072) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 正常：晴热开风开泵，阴雨关风关泵并补光，恢复日常后关灯 (3.7045ms)
+✔ 边界：读数等于阈值时，两种比较条件均命中 (0.6169ms)
+✔ 边界：死区保持设备原状态，重复评估不增加设备切换 (0.8371ms)
+✔ 正常：同一设备命中多条规则时按顺序执行，调整规则顺序改变结果 (0.5222ms)
+✔ 正常：禁用规则不参与联动，编辑保留禁用状态，删除生效 (0.1936ms)
+✔ 正常：手动状态保留到下一次命中规则，完整快照可还原 (0.3378ms)
+✔ 边界：规则与日志有容量上限，越界排序被拒绝 (0.4363ms)
+✔ 异常：拒绝无效读数、空名称、越界阈值和不存在的规则 (0.217ms)
+✔ 异常：拒绝损坏快照、不支持的版本、重复规则 ID 和无效字段 (0.2587ms)
+(node:16072) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 首次读取：Preferences 文件缺失时返回默认快照 (1.7503ms)
+✔ 模拟重开：独立存储实例从磁盘读回读数、规则顺序、设备和日志 (2.3454ms)
+✔ 刷盘异常：返回失败，既有快照可读取，重试成功后能恢复新快照 (2.8621ms)
+✔ 损坏存档：读取失败并保留原文件字节 (1.3877ms)
+(node:17580) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 平台联动：晴热、阴雨、等值阈值和日常场景均完整回传 (63.9246ms)
+✔ 采样冲突：切换场景后拒绝旧采样回传，保留最近成功结果 (12.7731ms)
+✔ 服务输入校验：拒绝未定义场景、错误设备状态及超大请求 (8.2231ms)
+✔ 应用输入校验：平台读数越界时终止联动 (0.2487ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 238.273
