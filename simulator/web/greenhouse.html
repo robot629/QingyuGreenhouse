@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#edeee5">
+  <title>青屿温室 · 动态温室</title>
+  <link rel="stylesheet" href="./scene.css">
+  <script type="module" src="./scene.mjs"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="frame header-content">
+      <a class="brand" href="/"><span class="leaf" aria-hidden="true"></span>青屿温室</a>
+      <nav aria-label="仿真平台导航">
+        <a href="/">采样控制台</a>
+        <a href="/greenhouse/" aria-current="page">动态温室</a>
+      </nav>
+    </div>
+  </header>
+  <main class="frame">
+    <div class="page-heading">
+      <div>
+        <h1>动态温室</h1>
+        <p class="intro">观察排风、灌溉和补光在温室中的变化。</p>
+      </div>
+      <div class="switcher" role="group" aria-label="温室模式">
+        <button id="linked-mode" type="button" aria-pressed="true">应用联动</button>
+        <button id="manual-mode" type="button" aria-pressed="false">手动演示</button>
+      </div>
+    </div>
+    <div class="layout">
+      <section class="stage" aria-labelledby="scene-title">
+        <div class="stage-top">
+          <h2 id="scene-title">温室视图</h2>
+          <p id="connection" class="connection" role="status">正在连接</p>
+        </div>
+        <canvas id="greenhouse" width="960" height="570" aria-hidden="true"></canvas>
+        <div class="stage-bottom" role="status">
+          <strong id="sample-label">正在获取采样</strong>
+          <span id="sample-status">等待仿真服务</span>
+        </div>
+      </section>
+      <aside class="details" aria-label="温室当前状态">
+        <section class="card" aria-labelledby="reading-title">
+          <h2 id="reading-title">场景读数</h2>
+          <dl class="readings">
+            <div><dt>温度</dt><dd><strong id="temperature">—</strong> °C</dd></div>
+            <div><dt>土壤湿度</dt><dd><strong id="humidity">—</strong> %</dd></div>
+            <div><dt>光照</dt><dd><strong id="light">—</strong> lx</dd></div>
+          </dl>
+        </section>
+        <section class="card" aria-labelledby="devices-title">
+          <h2 id="devices-title">设备状态</h2>
+          <ul class="devices" id="devices">
+            <li data-device="fan"><span class="device-mark" aria-hidden="true"></span><span class="device-name">排风扇</span><span class="device-value">关闭</span><button type="button" hidden>开启</button></li>
+            <li data-device="pump"><span class="device-mark" aria-hidden="true"></span><span class="device-name">灌溉泵</span><span class="device-value">关闭</span><button type="button" hidden>开启</button></li>
+            <li data-device="lamp"><span class="device-mark" aria-hidden="true"></span><span class="device-name">补光灯</span><span class="device-value">关闭</span><button type="button" hidden>开启</button></li>
+          </ul>
+          <p id="mode-note">在采样控制台发布读数，再到应用点「采样并回传」。</p>
+          <a id="console-link" class="console-link" href="/">前往采样控制台 <span aria-hidden="true">→</span></a>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

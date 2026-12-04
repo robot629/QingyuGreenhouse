@@ -4,6 +4,10 @@
 
 首次使用可按操作说明启动应用、发布采样并核对设备状态。[青屿温室使用说明](docs/使用说明.md)
 
+## 动态温室
+
+从电脑仿真台点「打开动态温室」。在「应用联动」模式，应用回传一轮采样后，场景会同步显示风扇转动、喷头水流和补光变化。切到「手动演示」即可直接操作三个开关，演示动作仅作用于当前页面。[排风与灌溉](docs/screenshots/greenhouse-ventilation.png) · [补光效果](docs/screenshots/greenhouse-grow-light.png)
+
 ## 1.2 新增功能
 
 - **浏览器仿真台**提供五种预设和自定义整数读数，可针对单个条件、等值阈值和规则组合设计测试。
@@ -77,7 +81,7 @@ cd QingyuGreenhouse
 node --test tests/engine.test.mjs tests/preferences.test.mjs tests/simulator.test.mjs
 ```
 
-预期 30 项通过，用例覆盖组合规则、预演、趋势统计、旧存档迁移、仿真台接口、回传关联和待回传结果恢复。HarmonyOS 界面和 Preferences 重启恢复可用 DevEco 模拟器复现，实测结果见「模拟器实测」与验证记录。
+预期 32 项通过，用例覆盖组合规则、预演、趋势统计、旧存档迁移、仿真台接口、动态温室状态和待回传结果恢复。HarmonyOS 界面和 Preferences 重启恢复可用 DevEco 模拟器复现，实测结果见「模拟器实测」与验证记录。
 
 - [软件需求说明书](docs/软件需求说明书.md)
 - [验证记录](docs/验证记录.md)

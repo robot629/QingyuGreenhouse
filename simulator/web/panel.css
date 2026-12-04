@@ -17,6 +17,9 @@ body { margin: 0; }
 .seed { width: 15px; height: 15px; border-radius: 85% 0 85% 0; background: #cdeb9c; }
 .masthead h1 { font-size: clamp(34px, 5vw, 58px); letter-spacing: -.04em; margin: 16px 0 4px; }
 .masthead p { color: #dce9e1; font-size: 14px; margin: 0; line-height: 1.6; }
+.scene-link { display: inline-flex; gap: 9px; align-items: center; margin-top: 13px; padding: 7px 12px;
+  border: 1px solid #527268; border-radius: 8px; color: #e2f3cd; font-size: 13px; text-decoration: none; }
+.scene-link:hover { background: #245646; }
 #connection { position: absolute; inset: 0 0 auto auto; font-size: 13px; padding: 5px 11px;
   border: 1px solid #527268; border-radius: 20px; color: #dce9e1; }
 #connection[data-state="online"] { color: #d4f2a7; }

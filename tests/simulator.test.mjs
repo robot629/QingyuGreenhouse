@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 import { createFetchTransport, loadApplicationLogic, request } from '../simulator/app-bridge.mjs';
 import { createSimulator } from '../simulator/server.mjs';
+import { linkedScene } from '../simulator/web/scene-model.mjs';
 
 const { GreenhouseEngine, initialSnapshot, SimulatorClient } = await loadApplicationLogic();
 
@@ -66,6 +67,48 @@ test('仿真面板：主页、脚本与样式可用，源码路径返回 404', a
   const hidden = await fetch(base + '/server.mjs');
   assert.equal(hidden.status, 404);
   await hidden.text();
+});
+
+test('动态温室：仿真台入口、场景页、绘制和交互模块均可访问', async t => {
+  const { base } = await setup(t);
+  assert.ok((await request(base, '/')).includes('href="/greenhouse/"'));
+  const paths = [['/greenhouse/', 'text/html', '手动演示'], ['/greenhouse/scene.css', 'text/css', '.stage'],
+    ['/greenhouse/scene.mjs', 'text/javascript', 'drawGreenhouse'],
+    ['/greenhouse/scene-model.mjs', 'text/javascript', 'linkedScene'], ['/greenhouse/draw.mjs', 'text/javascript', 'growLight']];
+  for (const [path, type, content] of paths) {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), type + '; charset=utf-8');
+    assert.ok((await response.text()).includes(content));
+  }
+});
+
+test('动态温室：首次读取、等待新轮次及历史淘汰时均显示相应的环境和设备', async t => {
+  const { base, client } = await setup(t);
+  const initial = linkedScene(await status(base));
+  assert.equal(initial.status, '等待首次设备回传');
+  assert.deepEqual(initial.devices, { fan: false, pump: false, lamp: false });
+
+  const sunny = await select(base, 'sunny');
+  const devices = { fan: true, pump: true, lamp: false };
+  await client.publish(sunny.id, devices);
+  const { appliedSample, ...previousServerState } = await status(base);
+  assert.deepEqual(linkedScene(previousServerState).reading, sunny.reading);
+  for (let index = 0; index < 12; index++) await select(base, 'rainy');
+  const waiting = await status(base);
+  assert.ok(waiting.rounds.every(round => round.sample.id !== sunny.id));
+  const scene = linkedScene(waiting);
+  assert.equal(scene.label, '晴热干燥');
+  assert.deepEqual(scene.reading, sunny.reading);
+  assert.deepEqual(scene.devices, devices);
+  assert.match(scene.status, /阴雨低光.*待回传/);
+
+  await client.publish(waiting.sample.id, { fan: false, pump: false, lamp: true });
+  const next = linkedScene(await status(base));
+  assert.equal(next.label, '阴雨低光');
+  assert.deepEqual(next.reading, waiting.sample.reading);
+  assert.deepEqual(next.devices, { fan: false, pump: false, lamp: true });
+  assert.match(next.status, /已同步/);
 });
 
 test('自定义读数：状态查询不触发采样，回传与本轮读数关联', async t => {

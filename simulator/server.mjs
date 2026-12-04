@@ -15,7 +15,12 @@ const ROUND_LIMIT = 12;
 const ASSETS = new Map([
   ['/', ['index.html', 'text/html']],
   ['/panel.css', ['panel.css', 'text/css']],
-  ['/panel.mjs', ['panel.mjs', 'text/javascript']]
+  ['/panel.mjs', ['panel.mjs', 'text/javascript']],
+  ['/greenhouse/', ['greenhouse.html', 'text/html']],
+  ['/greenhouse/scene.css', ['scene.css', 'text/css']],
+  ['/greenhouse/scene.mjs', ['scene.mjs', 'text/javascript']],
+  ['/greenhouse/scene-model.mjs', ['scene-model.mjs', 'text/javascript']],
+  ['/greenhouse/draw.mjs', ['draw.mjs', 'text/javascript']]
 ].map(([path, [file, type]]) => [path, {
   type, body: readFileSync(new URL('./web/' + file, import.meta.url))
 }]));
@@ -77,6 +82,7 @@ function validDevices(devices) {
 export function createSimulator() {
   const rounds = [];
   let lastApplied = null;
+  let appliedSample = null;
 
   function publish({ label, reading }) {
     const sample = { id: randomUUID(), label, reading };
@@ -106,7 +112,7 @@ export function createSimulator() {
       }
       if (request.method === 'GET' && request.url === '/api/state') {
         const { sample, result } = rounds[0];
-        send(response, 200, { sample, lastApplied, currentSampleApplied: result !== null, rounds });
+        send(response, 200, { sample, lastApplied, appliedSample, currentSampleApplied: result !== null, rounds });
         return;
       }
       if (request.method === 'POST' && request.url === '/api/scenario') {
@@ -132,6 +138,7 @@ export function createSimulator() {
         }
         const { fan, pump, lamp } = body.devices;
         lastApplied = { sampleId: body.sampleId, receivedAt: new Date().toISOString(), devices: { fan, pump, lamp } };
+        appliedSample = round.sample;
         round.result = lastApplied;
         send(response, 200, lastApplied);
         return;
