@@ -1,8 +1,10 @@
 import {
-  Comparison, COMPARISONS, Device, DEVICES, deviceName, LogKind, LOG_KINDS,
-  readDevice, readSensor, SENSORS, sensorMax
+  Comparison, COMPARISONS, CONDITION_LIMIT, DecisionStatus, Device, DEVICES, deviceName, HISTORY_LIMIT,
+  LogKind, LOG_KINDS, MatchMode, readDevice, readSensor, ruleConditions, SENSORS, sensorMax, SNAPSHOT_VERSION
 } from './Models';
-import type { DeviceState, Reading, Rule, RuleDraft, Snapshot } from './Models';
+import type {
+  ConditionCheck, DeviceState, PreviewResult, Reading, Rule, RuleDecision, RuleDraft, SensorCondition, Snapshot
+} from './Models';
 
 export const RULE_LIMIT = 24;
 export const LOG_LIMIT = 60;
@@ -18,10 +20,19 @@ export class GreenhouseEngine {
     if (!validReading(reading)) {
       throw new Error('模拟读数超出范围');
     }
+    const source = label.trim();
+    if (!source || source.length > 64) {
+      throw new Error('采样来源格式无效');
+    }
     const next = this.copy(state);
     next.reading = { temperature: reading.temperature, humidity: reading.humidity, light: reading.light };
-    this.addLog(next, LogKind.Simulation, label + ' · ' + reading.temperature + ' °C / ' +
-      reading.humidity + '% / ' + reading.light + ' lx');
+    const at = this.clock();
+    next.history.unshift({ id: next.nextId++, at: at, label: source, reading: next.reading });
+    if (next.history.length > HISTORY_LIMIT) {
+      next.history.length = HISTORY_LIMIT;
+    }
+    this.addLog(next, LogKind.Simulation, source + ' · ' + reading.temperature + ' °C / ' +
+      reading.humidity + '% / ' + reading.light + ' lx', at);
     this.applyRules(next);
     return next;
   }
@@ -43,10 +54,16 @@ export class GreenhouseEngine {
   }
 
   saveRule(state: Snapshot, id: number, draft: RuleDraft): Snapshot {
+    if (!validDraft(draft)) {
+      throw new Error('请输入 1–24 字的规则名称和有效的整数阈值，每条规则最多 3 个条件。');
+    }
     const clean: RuleDraft = { name: draft.name.trim(), sensor: draft.sensor, comparison: draft.comparison,
       threshold: draft.threshold, device: draft.device, turnOn: draft.turnOn };
-    if (!validDraft(clean)) {
-      throw new Error('请输入 1–24 字的规则名称和有效的整数阈值');
+    if (draft.additionalConditions && draft.additionalConditions.length > 0) {
+      clean.additionalConditions = draft.additionalConditions.map((condition: SensorCondition): SensorCondition => {
+        return { sensor: condition.sensor, comparison: condition.comparison, threshold: condition.threshold };
+      });
+      clean.matchMode = draft.matchMode ?? MatchMode.All;
     }
     const next = this.copy(state);
     if (id === 0) {
@@ -105,7 +122,7 @@ export class GreenhouseEngine {
     return {
       version: state.version, nextId: state.nextId, reading: state.reading,
       devices: { fan: state.devices.fan, pump: state.devices.pump, lamp: state.devices.lamp },
-      rules: state.rules.slice(), logs: state.logs.slice()
+      rules: state.rules.slice(), logs: state.logs.slice(), history: state.history.slice()
     };
   }
 
@@ -117,37 +134,73 @@ export class GreenhouseEngine {
     }
   }
 
-  private applyRules(next: Snapshot): void {
-    const claimed: Set<Device> = new Set<Device>();
-    let matched = 0;
-    let changed = 0;
-    let skipped = 0;
-    for (const rule of next.rules) {
-      const draft = rule.condition;
-      const value = readSensor(next.reading, draft.sensor);
-      const fits = draft.comparison === Comparison.AtLeast ? value >= draft.threshold : value <= draft.threshold;
-      if (!rule.enabled || !fits) {
-        continue;
-      }
-      matched++;
-      if (claimed.has(draft.device)) {
-        skipped++;
-        continue;
-      }
-      claimed.add(draft.device);
-      if (readDevice(next.devices, draft.device) !== draft.turnOn) {
-        changed++;
-        this.setDevice(next.devices, draft.device, draft.turnOn);
-        this.addLog(next, LogKind.Automation, '「' + draft.name + '」触发 · ' + deviceName(draft.device) +
-          (draft.turnOn ? '已开启' : '已关闭'));
-      }
+  preview(state: Snapshot, reading: Reading = state.reading): PreviewResult {
+    if (!validReading(reading)) {
+      throw new Error('预演读数超出范围');
     }
-    this.addLog(next, LogKind.Automation, '评估完成 · 匹配 ' + matched + ' 条，切换 ' + changed +
-      ' 台，低优先级跳过 ' + skipped + ' 条');
+    const result: PreviewResult = {
+      devices: { fan: state.devices.fan, pump: state.devices.pump, lamp: state.devices.lamp },
+      decisions: [], matched: 0, changed: 0, skipped: 0
+    };
+    const winners: Map<Device, string> = new Map<Device, string>();
+    for (const rule of state.rules) {
+      const draft = rule.condition;
+      const decision: RuleDecision = {
+        ruleId: rule.id, name: draft.name, target: draft.device, turnOn: draft.turnOn,
+        status: DecisionStatus.Disabled, checks: [], blockedBy: ''
+      };
+      result.decisions.push(decision);
+      if (!rule.enabled) {
+        continue;
+      }
+      decision.checks = ruleConditions(draft).map((condition: SensorCondition): ConditionCheck => {
+        const value = readSensor(reading, condition.sensor);
+        const matched = condition.comparison === Comparison.AtLeast ? value >= condition.threshold :
+          value <= condition.threshold;
+        return { condition: condition, value: value, matched: matched };
+      });
+      const matches = draft.matchMode === MatchMode.Any ?
+        decision.checks.some((item: ConditionCheck): boolean => item.matched) :
+        decision.checks.every((item: ConditionCheck): boolean => item.matched);
+      if (!matches) {
+        decision.status = DecisionStatus.NotMatched;
+        continue;
+      }
+      result.matched++;
+      const blockedBy = winners.get(draft.device);
+      if (blockedBy !== undefined) {
+        decision.status = DecisionStatus.Shadowed;
+        decision.blockedBy = blockedBy;
+        result.skipped++;
+        continue;
+      }
+      winners.set(draft.device, draft.name);
+      if (readDevice(result.devices, draft.device) === draft.turnOn) {
+        decision.status = DecisionStatus.Unchanged;
+        continue;
+      }
+      this.setDevice(result.devices, draft.device, draft.turnOn);
+      decision.status = DecisionStatus.Change;
+      result.changed++;
+    }
+    return result;
   }
 
-  private addLog(next: Snapshot, kind: LogKind, message: string): void {
-    next.logs.unshift({ id: next.nextId++, at: this.clock(), kind: kind, message: message });
+  private applyRules(next: Snapshot): void {
+    const result = this.preview(next);
+    next.devices = result.devices;
+    for (const decision of result.decisions) {
+      if (decision.status === DecisionStatus.Change) {
+        this.addLog(next, LogKind.Automation, '「' + decision.name + '」触发 · ' + deviceName(decision.target) +
+          (decision.turnOn ? '已开启' : '已关闭'));
+      }
+    }
+    this.addLog(next, LogKind.Automation, '评估完成 · 匹配 ' + result.matched + ' 条，切换 ' + result.changed +
+      ' 台，低优先级跳过 ' + result.skipped + ' 条');
+  }
+
+  private addLog(next: Snapshot, kind: LogKind, message: string, at: number = this.clock()): void {
+    next.logs.unshift({ id: next.nextId++, at: at, kind: kind, message: message });
     if (next.logs.length > LOG_LIMIT) {
       next.logs.length = LOG_LIMIT;
     }
@@ -162,15 +215,28 @@ export function validReading(reading: Reading): boolean {
   return !!reading && SENSORS.every((sensor): boolean => inRange(readSensor(reading, sensor), sensorMax(sensor)));
 }
 
+function validCondition(condition: SensorCondition): boolean {
+  return !!condition && SENSORS.includes(condition.sensor) && COMPARISONS.includes(condition.comparison) &&
+    inRange(condition.threshold, sensorMax(condition.sensor));
+}
+
 function validDraft(draft: RuleDraft): boolean {
-  return !!draft && typeof draft.name === 'string' && draft.name.trim().length > 0 && draft.name.length <= 24 &&
-    SENSORS.includes(draft.sensor) && COMPARISONS.includes(draft.comparison) && DEVICES.includes(draft.device) &&
-    typeof draft.turnOn === 'boolean' && inRange(draft.threshold, sensorMax(draft.sensor));
+  if (!draft || typeof draft.name !== 'string' || draft.name.trim().length < 1 || draft.name.trim().length > 24 ||
+    !DEVICES.includes(draft.device) || typeof draft.turnOn !== 'boolean' || !validCondition(draft)) {
+    return false;
+  }
+  if (draft.matchMode !== undefined && draft.matchMode !== MatchMode.All && draft.matchMode !== MatchMode.Any) {
+    return false;
+  }
+  const extra = draft.additionalConditions;
+  return extra === undefined ||
+    (Array.isArray(extra) && extra.length < CONDITION_LIMIT && extra.every(validCondition));
 }
 
 export function decodeSnapshot(raw: string): Snapshot {
   const data = JSON.parse(raw) as Snapshot;
-  if (!data || data.version !== 1 || !Number.isSafeInteger(data.nextId) || data.nextId < 1 ||
+  if (!data || (data.version !== 1 && data.version !== SNAPSHOT_VERSION) ||
+    !Number.isSafeInteger(data.nextId) || data.nextId < 1 ||
     !validReading(data.reading) || !data.devices || typeof data.devices.fan !== 'boolean' ||
     typeof data.devices.pump !== 'boolean' || typeof data.devices.lamp !== 'boolean' ||
     !Array.isArray(data.rules) || data.rules.length > RULE_LIMIT ||
@@ -191,6 +257,24 @@ export function decodeSnapshot(raw: string): Snapshot {
       throw new Error('日志快照格式无效');
     }
     ids.add(log.id);
+  }
+  if (data.version === 1) {
+    data.version = SNAPSHOT_VERSION;
+    data.history = [];
+    return data;
+  }
+  if (!Array.isArray(data.history) || data.history.length > HISTORY_LIMIT) {
+    throw new Error('采样历史格式无效');
+  }
+  let previousId = data.nextId;
+  for (const sample of data.history) {
+    if (!sample || !validId(sample.id, data.nextId, ids) || sample.id >= previousId ||
+      !Number.isSafeInteger(sample.at) || sample.at < 0 || typeof sample.label !== 'string' ||
+      !sample.label.trim() || sample.label.length > 64 || !validReading(sample.reading)) {
+      throw new Error('采样历史格式无效');
+    }
+    ids.add(sample.id);
+    previousId = sample.id;
   }
   return data;
 }

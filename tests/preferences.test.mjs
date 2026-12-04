@@ -86,6 +86,7 @@ test('模拟重开：独立存储实例从磁盘读回读数、规则顺序、�
   assert.equal(actual.rules[0].enabled, false);
   assert.deepEqual(actual.devices, { fan: true, pump: true, lamp: true });
   assert.ok(actual.logs.length > 0);
+  assert.equal(actual.history[0].label, '晴热');
 });
 
 test('刷盘异常：返回失败，既有快照可读取，重试成功后能恢复新快照', async () => {

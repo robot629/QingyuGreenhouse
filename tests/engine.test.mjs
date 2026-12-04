@@ -14,7 +14,7 @@ for (const name of ['Models', 'GreenhouseEngine']) {
   const rewritten = text.replace("'./Models'", "'./Models.mjs'");
   await writeFile(join(temp, name + '.mjs'), stripTypeScriptTypes(rewritten, { mode: 'transform' }));
 }
-const { Comparison, Device, initialSnapshot, LogKind, Sensor } =
+const { Comparison, DecisionStatus, Device, HISTORY_LIMIT, initialSnapshot, LogKind, MatchMode, Sensor, summarizeSamples } =
   await import(pathToFileURL(join(temp, 'Models.mjs')).href);
 const { decodeSnapshot, GreenhouseEngine, LOG_LIMIT, RULE_LIMIT } =
   await import(pathToFileURL(join(temp, 'GreenhouseEngine.mjs')).href);
@@ -118,9 +118,94 @@ test('异常：拒绝损坏快照、不支持的版本、重复规则 ID 和无�
   assert.throws(() => decodeSnapshot('{'));
   assert.throws(() => decodeSnapshot('null'), /格式无效/);
   const state = initialSnapshot();
-  assert.throws(() => decodeSnapshot(JSON.stringify({ ...state, version: 2 })), /格式无效/);
+  assert.throws(() => decodeSnapshot(JSON.stringify({ ...state, version: 3 })), /格式无效/);
   assert.throws(() => decodeSnapshot(JSON.stringify({ ...state, rules: [state.rules[0], state.rules[0]] })),
     /规则快照格式无效/);
   state.devices.fan = 'off';
   assert.throws(() => decodeSnapshot(JSON.stringify(state)), /格式无效/);
+});
+
+
+test('组合规则：全部满足与任一满足在同一读数上产生不同结果', () => {
+  const base = { ...initialSnapshot(), rules: [] };
+  const rule = {
+    ...fanOff, name: '高温或偏干开风', turnOn: true,
+    additionalConditions: [{ sensor: Sensor.Humidity, comparison: Comparison.AtMost, threshold: 35 }]
+  };
+  const oneMatch = { temperature: 30, humidity: 36, light: 4200 };
+  const all = engine.saveRule(base, 0, { ...rule, matchMode: MatchMode.All });
+  const any = engine.saveRule(base, 0, { ...rule, matchMode: MatchMode.Any });
+  assert.equal(engine.preview(all, oneMatch).decisions[0].status, DecisionStatus.NotMatched);
+  assert.equal(engine.simulate(all, oneMatch, '湿度偏高').devices.fan, false);
+  assert.equal(engine.simulate(any, oneMatch, '只命中温度').devices.fan, true);
+  assert.equal(engine.simulate(all, { ...oneMatch, humidity: 35 }, '两个边界均命中').devices.fan, true);
+});
+
+test('组合规则：第三项参与判断，保存校验条件数量、阈值和模式', () => {
+  const base = { ...initialSnapshot(), rules: [] };
+  const humidity = { sensor: Sensor.Humidity, comparison: Comparison.AtMost, threshold: 35 };
+  const light = { sensor: Sensor.Light, comparison: Comparison.AtMost, threshold: 1800 };
+  const recipe = { ...fanOff, turnOn: true, additionalConditions: [humidity, light], matchMode: MatchMode.All };
+  const saved = engine.saveRule(base, 0, recipe);
+  assert.equal(engine.preview(saved, sunny).changed, 0);
+  assert.equal(engine.preview(saved, { ...sunny, light: 1800 }).changed, 1);
+  assert.throws(() => engine.saveRule(base, 0, { ...recipe, additionalConditions: [humidity, light, humidity] }), /最多/);
+  assert.throws(() => engine.saveRule(base, 0, { ...recipe, additionalConditions: [{ ...light, threshold: 10001 }] }), /阈值/);
+  assert.throws(() => engine.saveRule(base, 0, { ...recipe, matchMode: 'invalid' }), /阈值/);
+});
+
+test('预演：报告命中、覆盖和停用，与实际决策一致，原快照不变', () => {
+  const disabled = engine.enableRule(initialSnapshot(), 5);
+  const state = engine.saveRule(disabled, 0, fanOff);
+  const raw = JSON.stringify(state);
+  const preview = engine.preview(state, sunny);
+  assert.equal(preview.decisions.find(item => item.ruleId === 5).status, DecisionStatus.Disabled);
+  const shadowed = preview.decisions.at(-1);
+  assert.equal(shadowed.status, DecisionStatus.Shadowed);
+  assert.equal(shadowed.blockedBy, '高温排风');
+  assert.equal(shadowed.checks[0].value, 34);
+  assert.equal(preview.skipped, 1);
+  assert.equal(JSON.stringify(state), raw);
+  assert.deepEqual(engine.simulate(state, sunny, '晴热').devices, preview.devices);
+  const fanAlreadyOn = engine.manual(state, Device.Fan, true);
+  assert.equal(engine.preview(fanAlreadyOn, sunny).decisions[0].status, DecisionStatus.Unchanged);
+  assert.equal(engine.preview(fanAlreadyOn, sunny).decisions.at(-1).status, DecisionStatus.Shadowed);
+});
+
+test('趋势：只记录采样，保留 48 条，按采样顺序计算统计值', () => {
+  let state = initialSnapshot();
+  for (let index = 0; index <= HISTORY_LIMIT; index++) {
+    state = engine.simulate(state, { ...normal, temperature: index }, '读数 ' + index);
+  }
+  const evaluated = engine.evaluate(state);
+  const controlled = engine.manual(evaluated, Device.Pump, true);
+  assert.deepEqual(controlled.history, state.history);
+  assert.equal(state.history.length, HISTORY_LIMIT);
+  assert.equal(state.history[0].label, '读数 48');
+  assert.equal(state.history.at(-1).label, '读数 1');
+  const trend = summarizeSamples(controlled.history, Sensor.Temperature, 12);
+  assert.deepEqual(trend.points.map(point => point.value), Array.from({ length: 12 }, (_, index) => 37 + index));
+  assert.deepEqual([trend.minimum, trend.average, trend.maximum], [37, 42.5, 48]);
+  assert.equal(summarizeSamples([], Sensor.Temperature, 12).points.length, 0);
+});
+
+test('迁移：保留一代快照的规则、日志和设备，以空历史开启二代采样', () => {
+  const { history, ...state } = engine.manual(initialSnapshot(), Device.Lamp, true);
+  const legacy = { ...state, version: 1 };
+  const upgraded = decodeSnapshot(JSON.stringify(legacy));
+  assert.deepEqual(upgraded, { ...legacy, version: 2, history: [] });
+  const sampled = engine.simulate(upgraded, sunny, '升级后采样');
+  assert.equal(sampled.history.length, 1);
+  assert.ok(sampled.logs.some(entry => entry.kind === LogKind.Manual));
+});
+
+test('持久化校验：组合规则和采样历史往返一致，拒绝失序或越界记录', () => {
+  const rule = { ...fanOff, matchMode: MatchMode.Any,
+    additionalConditions: [{ sensor: Sensor.Light, comparison: Comparison.AtMost, threshold: 1800 }] };
+  let state = engine.saveRule(initialSnapshot(), 0, rule);
+  state = engine.simulate(engine.simulate(state, sunny, '晴热'), rainy, '阴雨');
+  assert.deepEqual(decodeSnapshot(JSON.stringify(state)), state);
+  assert.throws(() => decodeSnapshot(JSON.stringify({ ...state, history: state.history.slice().reverse() })), /采样历史/);
+  const damaged = { ...state.history[0], reading: { ...rainy, humidity: 101 } };
+  assert.throws(() => decodeSnapshot(JSON.stringify({ ...state, history: [damaged] })), /采样历史/);
 });

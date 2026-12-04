@@ -3,11 +3,13 @@ import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { GreenhouseEngine, RULE_LIMIT } from '../domain/GreenhouseEngine';
 import {
-  Comparison, Device, DEVICES, deviceName, EventLog, initialSnapshot, logLabel, LogKind, LOG_KINDS,
-  Reading, readDevice, readSensor, Rule, ruleAction, ruleCondition, RuleDraft, defaultDraft,
-  Sensor, sensorMax, sensorName, sensorUnit, SENSORS, Snapshot
+  Comparison, CONDITION_LIMIT, Device, DEVICES, deviceName, EventLog, HISTORY_LIMIT, initialSnapshot,
+  logLabel, LogKind, LOG_KINDS, MatchMode, PreviewResult, Reading, readDevice, Rule, ruleAction,
+  ruleCondition, ruleConditions, RuleDraft, defaultDraft, Sensor, SensorCondition, sensorMax,
+  sensorName, sensorUnit, SENSORS, Snapshot
 } from '../domain/Models';
 import { PreferencesStore } from '../data/PreferencesStore';
+import { RulePreview, TrendPanel } from '../components/InsightPanels';
 import { SimulatorClient } from '../data/SimulatorClient';
 import { SimulatorHttpTransport } from '../data/SimulatorHttpTransport';
 
@@ -38,11 +40,28 @@ interface DeviceRowState {
   revision: number;
 }
 
+interface ConditionInput {
+  id: number;
+  sensor: Sensor;
+  comparison: Comparison;
+  threshold: string;
+}
+
+const SENSOR_OPTIONS: SelectOption[] = SENSORS.map((sensor: Sensor): SelectOption => {
+  return { value: sensorName(sensor) };
+});
+const DEVICE_OPTIONS: SelectOption[] = DEVICES.map((device: Device): SelectOption => {
+  return { value: deviceName(device) };
+});
+
 const PRESETS: Preset[] = [
   new Preset('晴热干燥', { temperature: 34, humidity: 28, light: 6400 }),
   new Preset('阴雨低光', { temperature: 23, humidity: 68, light: 1100 }),
   new Preset('日常环境', { temperature: 24, humidity: 54, light: 4200 })
 ];
+const CURRENT_READING_OPTION: SelectOption = { value: '当前读数' };
+const PREVIEW_OPTIONS: SelectOption[] = [CURRENT_READING_OPTION].concat(
+  PRESETS.map((preset: Preset): SelectOption => { return { value: preset.name }; }));
 
 @Component
 struct SensorTile {
@@ -77,9 +96,10 @@ struct Index {
   @State editing: boolean = false;
   @State editingId: number = 0;
   @State ruleName: string = '';
-  @State sensor: Sensor = Sensor.Temperature;
-  @State comparison: Comparison = Comparison.AtLeast;
-  @State threshold: string = '';
+  @State conditionInputs: ConditionInput[] = [];
+  @State matchMode: MatchMode = MatchMode.All;
+  @State previewCase: number = 0;
+  @State previewResult: PreviewResult | undefined = undefined;
   @State device: Device = Device.Fan;
   @State turnOn: boolean = true;
   @State custom: boolean = false;
@@ -92,6 +112,7 @@ struct Index {
   private readonly engine: GreenhouseEngine = new GreenhouseEngine();
   private readonly simulator: SimulatorClient = new SimulatorClient(new SimulatorHttpTransport());
   private store: PreferencesStore | undefined;
+  private nextConditionId: number = 0;
 
   aboutToAppear(): void {
     this.load();
@@ -185,25 +206,65 @@ struct Index {
     const draft: RuleDraft = rule ? rule.condition : defaultDraft();
     this.editingId = rule ? rule.id : 0;
     this.ruleName = draft.name;
-    this.sensor = draft.sensor;
-    this.comparison = draft.comparison;
-    this.threshold = draft.threshold.toString();
+    this.conditionInputs = ruleConditions(draft).map((condition: SensorCondition, index: number): ConditionInput => {
+      return { id: index, sensor: condition.sensor, comparison: condition.comparison,
+        threshold: condition.threshold.toString() };
+    });
+    this.nextConditionId = this.conditionInputs.length;
+    this.matchMode = draft.matchMode ?? MatchMode.All;
     this.device = draft.device;
     this.turnOn = draft.turnOn;
     this.message = '';
     this.editing = true;
   }
 
-  private async finishEditor(): Promise<void> {
-    if (!/^\d+$/.test(this.threshold.trim())) {
-      this.setMessage('请输入有效的整数阈值。', true);
+  private addCondition(): void {
+    if (this.conditionInputs.length >= CONDITION_LIMIT) {
       return;
     }
-    const draft: RuleDraft = { name: this.ruleName, sensor: this.sensor, comparison: this.comparison,
-      threshold: Number(this.threshold), device: this.device, turnOn: this.turnOn };
+    const previous = this.conditionInputs[this.conditionInputs.length - 1];
+    const sensor = SENSORS[(SENSORS.indexOf(previous.sensor) + 1) % SENSORS.length];
+    const thresholds: number[] = [30, 35, 1800];
+    const comparison = sensor === Sensor.Temperature ? Comparison.AtLeast : Comparison.AtMost;
+    const added: ConditionInput = { id: this.nextConditionId++, sensor: sensor,
+      comparison: comparison, threshold: thresholds[SENSORS.indexOf(sensor)].toString() };
+    this.conditionInputs = this.conditionInputs.concat([added]);
+  }
+
+  private updateCondition(id: number, sensor: Sensor, comparison: Comparison, threshold: string): void {
+    this.conditionInputs = this.conditionInputs.map((item: ConditionInput): ConditionInput => {
+      if (item.id !== id) {
+        return item;
+      }
+      return { id: id, sensor: sensor, comparison: comparison, threshold: threshold };
+    });
+  }
+
+  private async finishEditor(): Promise<void> {
+    const inputs = this.conditionInputs;
+    const invalid = inputs.findIndex((item: ConditionInput): boolean =>
+      !/^\d+$/.test(item.threshold.trim()) || Number(item.threshold) > sensorMax(item.sensor));
+    if (invalid >= 0) {
+      this.setMessage('条件 ' + (invalid + 1) + ' 的阈值须为 0–' + sensorMax(inputs[invalid].sensor) +
+        ' 的整数。', true);
+      return;
+    }
+    const conditions = inputs.map((item: ConditionInput): SensorCondition => {
+      return { sensor: item.sensor, comparison: item.comparison, threshold: Number(item.threshold) };
+    });
+    const first = conditions[0];
+    const draft: RuleDraft = { name: this.ruleName, sensor: first.sensor, comparison: first.comparison,
+      threshold: first.threshold, device: this.device, turnOn: this.turnOn,
+      matchMode: this.matchMode, additionalConditions: conditions.slice(1) };
     if (await this.commit(state => this.engine.saveRule(state, this.editingId, draft), '规则已保存。')) {
       this.editing = false;
     }
+  }
+
+  private showPreview(index: number): void {
+    this.previewCase = index;
+    const reading = index === 0 ? this.snapshot.reading : PRESETS[index - 1].reading;
+    this.previewResult = this.engine.preview(this.snapshot, reading);
   }
 
   private confirmDelete(rule: Rule): void {
@@ -360,39 +421,72 @@ struct Index {
       .enabled(!this.busy).onClick(choose)
   }
 
+  @Builder conditionInput(item: ConditionInput, index: number) {
+    Column({ space: 8 }) {
+      Row() {
+        Text('条件 ' + (index + 1)).fontSize(14).fontWeight(FontWeight.Medium).fontColor(INK).layoutWeight(1)
+        if (this.conditionInputs.length > 1) {
+          this.smallButton('移除', () => {
+            this.conditionInputs = this.conditionInputs.filter((input: ConditionInput): boolean => input.id !== item.id);
+          })
+        }
+      }.width('100%')
+      Row({ space: 6 }) {
+        Select(SENSOR_OPTIONS).selected(SENSORS.indexOf(item.sensor)).value(sensorName(item.sensor))
+          .accessibilityText('条件 ' + (index + 1) + ' 的传感指标')
+          .onSelect((option: number) => {
+            const sensor = SENSORS[option];
+            if (sensor !== item.sensor) {
+                this.updateCondition(item.id, sensor, item.comparison, '');
+              }
+          })
+        Select([{ value: '≥' }, { value: '≤' }])
+          .selected(item.comparison === Comparison.AtLeast ? 0 : 1)
+          .value(item.comparison === Comparison.AtLeast ? '≥' : '≤')
+          .accessibilityText('条件 ' + (index + 1) + ' 的比较符号')
+          .onSelect((option: number) => {
+            const input = this.conditionInputs.find((row: ConditionInput): boolean => row.id === item.id);
+            if (input) {
+              this.updateCondition(item.id, item.sensor, option === 0 ? Comparison.AtLeast : Comparison.AtMost,
+                input.threshold);
+            }
+          })
+        TextInput({ placeholder: '0–' + sensorMax(item.sensor), text: item.threshold }).type(InputType.Number)
+          .height(42).backgroundColor(PAPER).fontColor(INK).layoutWeight(1).maxLength(5)
+          .accessibilityText('条件 ' + (index + 1) + ' 的阈值')
+          .onChange((value: string) => { this.updateCondition(item.id, item.sensor, item.comparison, value); })
+        Text(sensorUnit(item.sensor)).fontSize(12).fontColor(MUTED)
+      }.width('100%')
+    }.width('100%').padding(10).backgroundColor(BG).borderRadius(12)
+  }
+
   @Builder editor() {
     Column({ space: 10 }) {
       Text(this.editingId === 0 ? '新建规则' : '编辑规则').fontSize(19).fontWeight(FontWeight.Bold).fontColor(INK)
       TextInput({ placeholder: '规则名称', text: this.ruleName }).height(46).backgroundColor(BG)
         .fontColor(INK).maxLength(24).onChange((value: string) => { this.ruleName = value; })
-      Text('当传感器读数满足').fontSize(13).fontColor(MUTED)
-      Row({ space: 7 }) {
-        ForEach(SENSORS, (item: Sensor) => {
-          this.choice(sensorName(item), this.sensor === item, () => {
-            if (this.sensor !== item) {
-              this.sensor = item;
-              this.threshold = '';
-            }
-          })
-        }, (item: Sensor): string => item)
-      }
-      Row({ space: 7 }) {
-        this.choice('≥', this.comparison === Comparison.AtLeast, () => { this.comparison = Comparison.AtLeast; })
-        this.choice('≤', this.comparison === Comparison.AtMost, () => { this.comparison = Comparison.AtMost; })
-        TextInput({ placeholder: '0–' + sensorMax(this.sensor), text: this.threshold }).type(InputType.Number)
-          .height(42).backgroundColor(BG).fontColor(INK).layoutWeight(1).maxLength(5)
-          .onChange((value: string) => { this.threshold = value; })
-        Text(sensorUnit(this.sensor)).fontSize(13).fontColor(MUTED)
+      Row() {
+        Text('触发条件').fontSize(14).fontColor(MUTED).layoutWeight(1)
+        if (this.conditionInputs.length > 1) {
+          Select([{ value: '全部满足' }, { value: '任一满足' }])
+            .value(this.matchMode === MatchMode.All ? '全部满足' : '任一满足')
+            .selected(this.matchMode === MatchMode.All ? 0 : 1).accessibilityText('条件组合')
+            .onSelect((index: number) => { this.matchMode = index === 0 ? MatchMode.All : MatchMode.Any; })
+        }
       }.width('100%')
+      ForEach(this.conditionInputs, (item: ConditionInput, index: number) => {
+        this.conditionInput(item, index)
+      }, (item: ConditionInput, index: number): string => item.id + ':' + index + ':' + item.sensor + ':' +
+        item.comparison + ':' + (this.conditionInputs.length > 1))
+      this.smallButton('添加条件', () => { this.addCondition(); }, false,
+        this.conditionInputs.length < CONDITION_LIMIT)
       Text('执行设备动作').fontSize(13).fontColor(MUTED)
-      Row({ space: 7 }) {
-        ForEach(DEVICES, (item: Device) => {
-          this.choice(deviceName(item), this.device === item, () => { this.device = item; })
-        }, (item: Device): string => item)
-      }
-      Row({ space: 7 }) {
-        this.choice('开启', this.turnOn, () => { this.turnOn = true; })
-        this.choice('关闭', !this.turnOn, () => { this.turnOn = false; })
+      Row({ space: 8 }) {
+        Select(DEVICE_OPTIONS).selected(DEVICES.indexOf(this.device)).value(deviceName(this.device))
+          .accessibilityText('目标设备').onSelect((index: number) => { this.device = DEVICES[index]; })
+        Select([{ value: '开启' }, { value: '关闭' }]).value(this.turnOn ? '开启' : '关闭')
+          .selected(this.turnOn ? 0 : 1).accessibilityText('设备动作')
+          .onSelect((index: number) => { this.turnOn = index === 0; })
       }
       Row({ space: 8 }) {
         this.smallButton('取消', () => { this.editing = false; this.message = ''; })
@@ -433,19 +527,31 @@ struct Index {
   @Builder rulesPage() {
     Scroll() {
       Column({ space: 12 }) {
-        this.header('联动规则', '同一设备只执行最靠前的匹配规则')
-        this.banner()
-        if (this.editing) {
+        if (this.previewResult) {
+          this.header('规则预演', '以当前规则试算设备状态')
+          Row({ space: 8 }) {
+            Select(PREVIEW_OPTIONS).selected(this.previewCase)
+              .value(this.previewCase === 0 ? '当前读数' : PRESETS[this.previewCase - 1].name)
+              .accessibilityText('预演场景').onSelect((index: number) => { this.showPreview(index); })
+            Blank()
+            this.smallButton('返回规则', () => { this.previewResult = undefined; })
+          }.width('100%')
+          RulePreview({ report: this.previewResult })
+        } else if (this.editing) {
+          this.header('联动规则', '同一设备只执行最靠前的匹配规则')
+          this.banner()
           this.editor()
         } else {
-          Row({ space: 7 }) {
+          this.header('联动规则', '同一设备只执行最靠前的匹配规则')
+          this.banner()
+          Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(7), cross: LengthMetrics.vp(7) } }) {
             this.smallButton('新建规则', () => { this.startEditor(); }, true, this.snapshot.rules.length < RULE_LIMIT)
             this.smallButton('评估当前读数', () => {
               this.commit(state => this.engine.evaluate(state), '已评估当前读数，结果见执行记录。');
             })
-            Blank()
-            Text(this.snapshot.rules.length + ' / ' + RULE_LIMIT).fontSize(12).fontColor(MUTED)
+            this.smallButton('规则预演', () => { this.showPreview(0); })
           }.width('100%')
+          Text('规则 ' + this.snapshot.rules.length + ' / ' + RULE_LIMIT).fontSize(12).fontColor(MUTED)
           if (this.snapshot.rules.length === 0) {
             Text('还没有规则，可以新建一条自动联动规则。').fontSize(14).fontColor(MUTED)
               .padding(16).width('100%').borderRadius(16).backgroundColor(PAPER)
@@ -455,6 +561,16 @@ struct Index {
           }, (rule: Rule, index: number): string => JSON.stringify(rule) + ':' + index + ':' +
             this.snapshot.rules.length + '-' + this.controlRevision)
         }
+      }.padding({ left: 16, right: 16, bottom: 20 })
+        .constraintSize({ maxWidth: 580 }).width('100%').alignItems(HorizontalAlign.Start)
+    }.width('100%').height('100%').scrollBar(BarState.Off).align(Alignment.Top)
+  }
+
+  @Builder trendPage() {
+    Scroll() {
+      Column({ space: 12 }) {
+        this.header('环境趋势', '本地保留最近 ' + HISTORY_LIMIT + ' 次环境采样')
+        TrendPanel({ samples: this.snapshot.history })
       }.padding({ left: 16, right: 16, bottom: 20 })
         .constraintSize({ maxWidth: 580 }).width('100%').alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%').scrollBar(BarState.Off).align(Alignment.Top)
@@ -494,7 +610,7 @@ struct Index {
 
   @Builder navLabel(label: string, index: number) {
     Column({ space: 3 }) {
-      Text(index === 0 ? '⌂' : index === 1 ? '⇄' : '≡')
+      Text(index === 0 ? '⌂' : index === 1 ? '⇄' : index === 2 ? '∿' : '≡')
         .fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.tab === index ? FOREST : MUTED)
       Text(label).fontSize(12).fontWeight(this.tab === index ? FontWeight.Bold : FontWeight.Medium)
         .fontColor(this.tab === index ? FOREST : MUTED)
@@ -508,10 +624,16 @@ struct Index {
         Tabs({ barPosition: BarPosition.End, index: this.tab }) {
           TabContent() { this.dashboard() }.tabBar(this.navLabel('控制台', 0))
           TabContent() { this.rulesPage() }.tabBar(this.navLabel('规则', 1))
-          TabContent() { this.logsPage() }.tabBar(this.navLabel('记录', 2))
+          TabContent() { this.trendPage() }.tabBar(this.navLabel('趋势', 2))
+          TabContent() { this.logsPage() }.tabBar(this.navLabel('记录', 3))
         }.width('100%').height('100%').barHeight(62).barBackgroundColor(PAPER)
           .divider({ strokeWidth: 1, color: LINE }).scrollable(false)
-          .onChange((index: number) => { this.tab = index; })
+          .onChange((index: number) => {
+            this.tab = index;
+            if (index !== 1) {
+              this.previewResult = undefined;
+            }
+          })
       } else {
         Column({ space: 14 }) {
           Text('青屿温室').fontSize(29).fontWeight(FontWeight.Bold).fontColor(INK)

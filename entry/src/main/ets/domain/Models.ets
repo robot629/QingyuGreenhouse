@@ -15,6 +15,19 @@ export enum Comparison {
   AtMost = 'atMost'
 }
 
+export enum MatchMode {
+  All = 'all',
+  Any = 'any'
+}
+
+export enum DecisionStatus {
+  Disabled = 'disabled',
+  NotMatched = 'notMatched',
+  Shadowed = 'shadowed',
+  Unchanged = 'unchanged',
+  Change = 'change'
+}
+
 export enum LogKind {
   Simulation = 'simulation',
   Automation = 'automation',
@@ -34,13 +47,18 @@ export interface DeviceState {
   lamp: boolean;
 }
 
-export interface RuleDraft {
-  name: string;
+export interface SensorCondition {
   sensor: Sensor;
   comparison: Comparison;
   threshold: number;
+}
+
+export interface RuleDraft extends SensorCondition {
+  name: string;
   device: Device;
   turnOn: boolean;
+  additionalConditions?: SensorCondition[];
+  matchMode?: MatchMode;
 }
 
 export interface Rule {
@@ -56,6 +74,49 @@ export interface EventLog {
   message: string;
 }
 
+export interface SampleRecord {
+  id: number;
+  at: number;
+  label: string;
+  reading: Reading;
+}
+
+export interface SamplePoint {
+  id: number;
+  value: number;
+}
+
+export interface SampleSeries {
+  points: SamplePoint[];
+  minimum: number;
+  maximum: number;
+  average: number;
+}
+
+export interface ConditionCheck {
+  condition: SensorCondition;
+  value: number;
+  matched: boolean;
+}
+
+export interface RuleDecision {
+  ruleId: number;
+  name: string;
+  target: Device;
+  turnOn: boolean;
+  status: DecisionStatus;
+  checks: ConditionCheck[];
+  blockedBy: string;
+}
+
+export interface PreviewResult {
+  devices: DeviceState;
+  decisions: RuleDecision[];
+  matched: number;
+  changed: number;
+  skipped: number;
+}
+
 export interface Snapshot {
   version: number;
   nextId: number;
@@ -63,7 +124,12 @@ export interface Snapshot {
   devices: DeviceState;
   rules: Rule[];
   logs: EventLog[];
+  history: SampleRecord[];
 }
+
+export const SNAPSHOT_VERSION = 2;
+export const CONDITION_LIMIT = 3;
+export const HISTORY_LIMIT = 48;
 
 export const SENSORS: Sensor[] = [Sensor.Temperature, Sensor.Humidity, Sensor.Light];
 export const DEVICES: Device[] = [Device.Fan, Device.Pump, Device.Lamp];
@@ -113,9 +179,19 @@ export function logLabel(kind: LogKind): string {
   }
 }
 
+export function conditionText(condition: SensorCondition): string {
+  const symbol = condition.comparison === Comparison.AtLeast ? '≥' : '≤';
+  return sensorName(condition.sensor) + ' ' + symbol + ' ' + condition.threshold + ' ' + sensorUnit(condition.sensor);
+}
+
+export function ruleConditions(draft: RuleDraft): SensorCondition[] {
+  const first: SensorCondition = { sensor: draft.sensor, comparison: draft.comparison, threshold: draft.threshold };
+  return [first].concat(draft.additionalConditions ?? []);
+}
+
 export function ruleCondition(draft: RuleDraft): string {
-  const symbol = draft.comparison === Comparison.AtLeast ? '≥' : '≤';
-  return sensorName(draft.sensor) + ' ' + symbol + ' ' + draft.threshold + ' ' + sensorUnit(draft.sensor);
+  const joiner = draft.matchMode === MatchMode.Any ? ' 或 ' : ' 且 ';
+  return ruleConditions(draft).map((item: SensorCondition): string => conditionText(item)).join(joiner);
 }
 
 export function ruleAction(draft: RuleDraft): string {
@@ -138,6 +214,25 @@ export function readDevice(devices: DeviceState, device: Device): boolean {
   }
 }
 
+export function summarizeSamples(samples: SampleRecord[], sensor: Sensor, limit: number): SampleSeries {
+  const recent = samples.slice(0, limit).reverse();
+  const points: SamplePoint[] = recent.map((sample: SampleRecord): SamplePoint => {
+    return { id: sample.id, value: readSensor(sample.reading, sensor) };
+  });
+  if (points.length === 0) {
+    return { points: points, minimum: 0, maximum: 0, average: 0 };
+  }
+  let minimum = points[0].value;
+  let maximum = minimum;
+  let total = 0;
+  for (const point of points) {
+    minimum = Math.min(minimum, point.value);
+    maximum = Math.max(maximum, point.value);
+    total += point.value;
+  }
+  return { points: points, minimum: minimum, maximum: maximum, average: total / points.length };
+}
+
 export function defaultDraft(): RuleDraft {
   return { name: '', sensor: Sensor.Temperature, comparison: Comparison.AtLeast,
     threshold: 30, device: Device.Fan, turnOn: true };
@@ -145,7 +240,7 @@ export function defaultDraft(): RuleDraft {
 
 export function initialSnapshot(): Snapshot {
   return {
-    version: 1,
+    version: SNAPSHOT_VERSION,
     nextId: 7,
     reading: { temperature: 24, humidity: 54, light: 4200 },
     devices: { fan: false, pump: false, lamp: false },
@@ -163,6 +258,7 @@ export function initialSnapshot(): Snapshot {
       { id: 6, enabled: true, condition: { name: '光照充足后关灯', sensor: Sensor.Light,
         comparison: Comparison.AtLeast, threshold: 3000, device: Device.Lamp, turnOn: false } }
     ],
-    logs: []
+    logs: [],
+    history: []
   };
 }
