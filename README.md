@@ -38,9 +38,19 @@
 
 在项目根目录执行 `node simulator/server.mjs` 启动服务，再在另一个终端执行 `node simulator/demo.mjs` 验证四个场景的采样、规则计算和设备回传。也可通过 HDC 反向端口转发，直接让 HarmonyOS 手机模拟器调用该服务。[平台运行与联调说明](docs/本机仿真平台.md)
 
-## 测试与文档
+## 如何验证
 
-在项目根目录用 Node.js 22.15 或更高版本执行 `node --test tests/engine.test.mjs tests/preferences.test.mjs tests/simulator.test.mjs`。业务测试使用固定时钟和模拟读数。存储测试使用文件模拟 Preferences，覆盖默认数据、重开恢复、刷盘失败与损坏存档。仿真联动测试通过实际本机 HTTP 接口验证结果。HarmonyOS 端的重启核查步骤见演示流程。
+[![自动验证](https://github.com/robot629/QingyuGreenhouse/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/robot629/QingyuGreenhouse/actions/workflows/verify.yml)
+
+在 [GitHub Actions](https://github.com/robot629/QingyuGreenhouse/actions/workflows/verify.yml) 打开对应提交的验证记录，即可查看测试日志。也可以克隆仓库，在 Node.js 22.15 或更新版本上运行同一组测试，无需安装项目依赖。
+
+```powershell
+git clone https://github.com/robot629/QingyuGreenhouse.git
+cd QingyuGreenhouse
+node --test tests/engine.test.mjs tests/preferences.test.mjs tests/simulator.test.mjs
+```
+
+预期 17 项通过。用例覆盖联动条件和规则优先级、用临时文件模拟 Preferences 保存和恢复，以及通过本机 HTTP 验证采样与设备状态回传。HarmonyOS 界面和真 Preferences 重启恢复可用 DevEco 模拟器按「演示流程」复现，实测截图和日志见「模拟器实测」与验证记录。
 
 - [软件需求说明书](docs/软件需求说明书.md)
 - [验证记录](docs/验证记录.md)
