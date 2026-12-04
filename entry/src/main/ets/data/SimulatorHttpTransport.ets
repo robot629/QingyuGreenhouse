@@ -2,6 +2,12 @@ import { http } from '@kit.NetworkKit';
 import { SIMULATOR_URL } from './SimulatorClient';
 import type { SimulatorTransport } from './SimulatorClient';
 
+export class PlatformSampleOutdatedError extends Error {
+  constructor() {
+    super('平台采样已更新，请重新读取。');
+  }
+}
+
 export class SimulatorHttpTransport implements SimulatorTransport {
   async get(path: string): Promise<string> {
     return this.request(path, http.RequestMethod.GET);
@@ -34,7 +40,7 @@ export class SimulatorHttpTransport implements SimulatorTransport {
       }
 
       if (response.responseCode === 409) {
-        throw new Error('平台采样已更新，请重新读取。');
+        throw new PlatformSampleOutdatedError();
       }
       if (response.responseCode !== 200 || typeof response.result !== 'string') {
         throw new Error('仿真平台返回异常（HTTP ' + response.responseCode + '）。');

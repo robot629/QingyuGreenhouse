@@ -6,7 +6,7 @@ const engine = new GreenhouseEngine();
 const client = new SimulatorClient(createFetchTransport(SIMULATOR_URL));
 let snapshot = initialSnapshot();
 
-for (const scenario of ['sunny', 'rainy', 'threshold', 'normal']) {
+for (const scenario of ['sunny', 'rainy', 'threshold', 'hotWet', 'normal']) {
   await request(SIMULATOR_URL, '/api/scenario', 'POST', JSON.stringify({ scenario }));
   const sample = await client.readSample();
   snapshot = engine.simulate(snapshot, sample.reading, '平台 · ' + sample.label);

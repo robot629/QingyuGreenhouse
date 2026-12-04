@@ -47,6 +47,12 @@ export interface DeviceState {
   lamp: boolean;
 }
 
+export interface PendingPlatformDelivery {
+  sampleId: string;
+  label: string;
+  devices: DeviceState;
+}
+
 export interface SensorCondition {
   sensor: Sensor;
   comparison: Comparison;
@@ -125,6 +131,7 @@ export interface Snapshot {
   rules: Rule[];
   logs: EventLog[];
   history: SampleRecord[];
+  pendingDelivery: PendingPlatformDelivery | null;
 }
 
 export const SNAPSHOT_VERSION = 2;
@@ -259,6 +266,7 @@ export function initialSnapshot(): Snapshot {
         comparison: Comparison.AtLeast, threshold: 3000, device: Device.Lamp, turnOn: false } }
     ],
     logs: [],
-    history: []
+    history: [],
+    pendingDelivery: null
   };
 }

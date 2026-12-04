@@ -11,7 +11,7 @@ import {
 import { PreferencesStore } from '../data/PreferencesStore';
 import { RulePreview, TrendPanel } from '../components/InsightPanels';
 import { SimulatorClient } from '../data/SimulatorClient';
-import { SimulatorHttpTransport } from '../data/SimulatorHttpTransport';
+import { PlatformSampleOutdatedError, SimulatorHttpTransport } from '../data/SimulatorHttpTransport';
 
 const BG = '#F4F6EE';
 const PAPER = '#FFFFFF';
@@ -177,7 +177,7 @@ struct Index {
     }
   }
 
-  private async samplePlatform(): Promise<void> {
+  private async syncPlatform(readNew: boolean): Promise<void> {
     const store = this.store;
     if (!store || !this.ready || this.busy) {
       return;
@@ -185,18 +185,31 @@ struct Index {
     this.busy = true;
     let failureMessage = '平台采样失败。请检查电脑端服务和调试端口。';
     try {
-      const sample = await this.simulator.readSample();
-      const next = this.engine.simulate(this.snapshot, sample.reading, '平台 · ' + sample.label);
-      failureMessage = '平台数据已读取，本地存档失败。请再试一次。';
-      await store.save(next);
-      this.snapshot = next;
-      failureMessage = '本地联动已保存，平台回传失败。请再试一次。';
-      await this.simulator.publish(sample.id, next.devices);
+      if (readNew) {
+        const sample = await this.simulator.readSample();
+        const next = this.engine.stagePlatformSample(this.snapshot, sample.id, sample.reading, sample.label);
+        if (next !== this.snapshot) {
+          failureMessage = '平台数据已读取，本地存档失败。请再试一次。';
+          await store.save(next);
+          this.snapshot = next;
+        }
+      }
+      const pending = this.snapshot.pendingDelivery;
+      if (!pending) {
+        return;
+      }
+      failureMessage = '本地联动已保存。连接恢复后可重发回传。';
+      await this.simulator.publish(pending.sampleId, pending.devices);
+      failureMessage = '平台已收到结果，本地确认写入失败。可再次重发。';
+      const completed = this.engine.finishPlatformDelivery(this.snapshot);
+      await store.save(completed);
+      this.snapshot = completed;
       this.setMessage('平台采样已联动，设备状态已回传。', false);
     } catch (error) {
       const reason = error as Error;
       hilog.warn(0x1600, 'Qingyu', 'Simulator: %{public}s', reason.message);
-      this.setMessage(failureMessage, true);
+      this.setMessage(reason instanceof PlatformSampleOutdatedError ? '平台已发布新采样，请点击「采样并回传」。' :
+        failureMessage, true);
     } finally {
       this.busy = false;
     }
@@ -399,12 +412,21 @@ struct Index {
             }, true)
           }
         }.width('100%').padding(14).borderRadius(18).backgroundColor(PAPER).alignItems(HorizontalAlign.Start)
-        Row({ space: 10 }) {
-          Column({ space: 3 }) {
-            Text('电脑仿真平台').fontSize(16).fontWeight(FontWeight.Bold).fontColor(INK)
-            Text('读取平台读数并回传设备状态').fontSize(12).fontColor(MUTED)
-          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          this.smallButton('采样并回传', () => { this.samplePlatform(); }, true)
+        Column({ space: 8 }) {
+          Row({ space: 10 }) {
+            Column({ space: 3 }) {
+              Text('电脑仿真平台').fontSize(16).fontWeight(FontWeight.Bold).fontColor(INK)
+              Text('读取平台读数并回传设备状态').fontSize(12).fontColor(MUTED)
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+            this.smallButton('采样并回传', () => { this.syncPlatform(true); }, true)
+          }.width('100%')
+          if (this.snapshot.pendingDelivery) {
+            Row({ space: 10 }) {
+              Text('待回传 · ' + this.snapshot.pendingDelivery?.label).fontSize(12).fontColor(INK).layoutWeight(1)
+                .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+              this.smallButton('重发回传', () => { this.syncPlatform(false); })
+            }.width('100%').padding(8).backgroundColor(WARM).borderRadius(10)
+          }
         }.width('100%').padding(14).backgroundColor(PAPER).borderRadius(18)
         Text('设备控制').fontSize(18).fontWeight(FontWeight.Bold).fontColor(INK).margin({ top: 4 })
         ForEach(this.visibleDevices(), (device: DeviceRowState) => {

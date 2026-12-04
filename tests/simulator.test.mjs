@@ -24,7 +24,11 @@ async function status(base) {
   return JSON.parse(await request(base, '/api/state'));
 }
 
-test('平台联动：晴热、阴雨、等值阈值和日常场景均完整回传', async t => {
+async function custom(base, body) {
+  return JSON.parse(await request(base, '/api/sample', 'POST', JSON.stringify(body)));
+}
+
+test('平台联动：五个预设场景均完整回传', async t => {
   const { base, client } = await setup(t);
   const engine = new GreenhouseEngine(() => 1800000000000);
   let snapshot = initialSnapshot();
@@ -32,6 +36,7 @@ test('平台联动：晴热、阴雨、等值阈值和日常场景均完整回�
     ['sunny', { fan: true, pump: true, lamp: false }],
     ['rainy', { fan: false, pump: false, lamp: true }],
     ['threshold', { fan: true, pump: true, lamp: true }],
+    ['hotWet', { fan: true, pump: false, lamp: false }],
     ['normal', { fan: false, pump: false, lamp: false }]
   ];
   for (const [scenario, expected] of cases) {
@@ -47,6 +52,73 @@ test('平台联动：晴热、阴雨、等值阈值和日常场景均完整回�
     assert.deepEqual(platform.lastApplied.devices, expected);
     assert.equal(platform.lastApplied.sampleId, sample.id);
   }
+});
+
+test('仿真面板：主页、脚本与样式可用，源码路径返回 404', async t => {
+  const { base } = await setup(t);
+  for (const [path, type, content] of [['/', 'text/html', '发布自定义采样'],
+    ['/panel.css', 'text/css', '.stages'], ['/panel.mjs', 'text/javascript', '/api/state']]) {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), type + '; charset=utf-8');
+    assert.ok((await response.text()).includes(content));
+  }
+  const hidden = await fetch(base + '/server.mjs');
+  assert.equal(hidden.status, 404);
+  await hidden.text();
+});
+
+test('自定义读数：状态查询不触发采样，回传与本轮读数关联', async t => {
+  const { base, client } = await setup(t);
+  const reading = { temperature: 32, humidity: 60, light: 4201 };
+  const sample = await custom(base, { label: '  只触发高温  ', reading });
+  assert.equal(sample.label, '只触发高温');
+  const published = (await status(base)).rounds[0];
+  assert.deepEqual((await status(base)).rounds[0], published);
+  assert.equal(published.readAt, null);
+  assert.equal(published.result, null);
+  const received = await client.readSample();
+  assert.deepEqual(received, sample);
+  const seen = (await status(base)).rounds[0];
+  assert.ok(Date.parse(seen.readAt) >= Date.parse(seen.publishedAt));
+  const engine = new GreenhouseEngine();
+  const staged = engine.stagePlatformSample(initialSnapshot(), received.id, received.reading, received.label);
+  assert.deepEqual(staged.devices, { fan: true, pump: false, lamp: false });
+  await client.publish(received.id, staged.devices);
+  const delivered = (await status(base)).rounds[0];
+  assert.ok(Date.parse(delivered.result.receivedAt) >= Date.parse(seen.readAt));
+  assert.deepEqual(delivered.result.devices, staged.devices);
+  const next = await select(base, 'normal');
+  const { rounds, currentSampleApplied } = await status(base);
+  assert.equal(currentSampleApplied, false);
+  assert.equal(rounds[0].sample.id, next.id);
+  assert.equal(rounds[0].result, null);
+  assert.deepEqual(rounds[1], delivered);
+});
+
+test('自定义校验：接收上下界整数，错误请求保留原采样和轮次', async t => {
+  const { base } = await setup(t);
+  const low = { temperature: 0, humidity: 0, light: 0 };
+  assert.equal((await custom(base, { reading: low })).label, '自定义采样');
+  const high = { temperature: 60, humidity: 100, light: 10000 };
+  assert.deepEqual((await custom(base, { label: '边界', reading: high })).reading, high);
+  const baseline = await status(base);
+  for (const invalid of [null, {}, { reading: { ...low, light: -1 } }, { reading: { ...high, temperature: 61 } },
+    { reading: { ...low, humidity: 35.5 } }, { reading: { ...low, temperature: '0' } },
+    { label: '长'.repeat(33), reading: low }, { label: null, reading: low }]) {
+    await assert.rejects(custom(base, invalid), /HTTP 400/);
+  }
+  assert.deepEqual(await status(base), baseline);
+});
+
+test('轮次历史：仅保留最近 12 轮，按发布时间倒序', async t => {
+  const { base } = await setup(t);
+  const ids = [];
+  for (let index = 0; index < 15; index++) {
+    ids.unshift((await select(base, 'normal')).id);
+  }
+  const { rounds } = await status(base);
+  assert.deepEqual(rounds.map(round => round.sample.id), ids.slice(0, 12));
 });
 
 test('采样冲突：切换场景后拒绝旧采样回传，保留最近成功结果', async t => {

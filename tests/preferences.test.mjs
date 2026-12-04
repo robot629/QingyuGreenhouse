@@ -105,6 +105,23 @@ test('刷盘异常：返回失败，既有快照可读取，重试成功后能�
   assert.deepEqual(await new PreferencesStore(new DiskPreferencesMock(file)).load(), changed);
 });
 
+test('回传恢复：读回未确认的结果，确认后重开保留单条采样', async () => {
+  const disk = new DiskPreferencesMock(join(temp, 'pending-delivery.json'));
+  const engine = new GreenhouseEngine(() => 1800000000000);
+  const store = new PreferencesStore(disk);
+  const next = engine.stagePlatformSample(await store.load(), 'pending',
+    { temperature: 34, humidity: 65, light: 4200 }, '高温湿润');
+  await store.save(next);
+  const reopened = new PreferencesStore(disk);
+  const pending = await reopened.load();
+  assert.deepEqual(pending.pendingDelivery, next.pendingDelivery);
+  await reopened.save(engine.finishPlatformDelivery(pending));
+  const completed = await new PreferencesStore(disk).load();
+  assert.equal(completed.pendingDelivery, null);
+  assert.deepEqual(completed.history, next.history);
+  assert.equal(completed.history.length, 1);
+});
+
 test('损坏存档：读取失败并保留原文件字节', async () => {
   const file = join(temp, 'invalid-snapshot.json');
   const damaged = JSON.stringify({ snapshot: '{"version":2}' });

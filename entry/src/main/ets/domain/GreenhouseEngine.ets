@@ -37,6 +37,21 @@ export class GreenhouseEngine {
     return next;
   }
 
+  stagePlatformSample(state: Snapshot, id: string, reading: Reading, label: string): Snapshot {
+    if (state.pendingDelivery?.sampleId === id) {
+      return state;
+    }
+    const next = this.simulate(state, reading, '平台 · ' + label);
+    next.pendingDelivery = { sampleId: id, label: label, devices: next.devices };
+    return next;
+  }
+
+  finishPlatformDelivery(state: Snapshot): Snapshot {
+    const next = this.copy(state);
+    next.pendingDelivery = null;
+    return next;
+  }
+
   evaluate(state: Snapshot): Snapshot {
     const next = this.copy(state);
     this.applyRules(next);
@@ -122,7 +137,8 @@ export class GreenhouseEngine {
     return {
       version: state.version, nextId: state.nextId, reading: state.reading,
       devices: { fan: state.devices.fan, pump: state.devices.pump, lamp: state.devices.lamp },
-      rules: state.rules.slice(), logs: state.logs.slice(), history: state.history.slice()
+      rules: state.rules.slice(), logs: state.logs.slice(), history: state.history.slice(),
+      pendingDelivery: state.pendingDelivery
     };
   }
 
@@ -261,7 +277,7 @@ export function decodeSnapshot(raw: string): Snapshot {
   if (data.version === 1) {
     data.version = SNAPSHOT_VERSION;
     data.history = [];
-    return data;
+    data.pendingDelivery = null;
   }
   if (!Array.isArray(data.history) || data.history.length > HISTORY_LIMIT) {
     throw new Error('采样历史格式无效');
@@ -275,6 +291,15 @@ export function decodeSnapshot(raw: string): Snapshot {
     }
     ids.add(sample.id);
     previousId = sample.id;
+  }
+  const pending = data.pendingDelivery;
+  if (pending === undefined || pending === null) {
+    data.pendingDelivery = null;
+  } else if (typeof pending.sampleId !== 'string' || pending.sampleId.length === 0 || pending.sampleId.length > 64 ||
+    typeof pending.label !== 'string' || !pending.label.trim() || pending.label.length > 32 ||
+    !pending.devices || typeof pending.devices.fan !== 'boolean' || typeof pending.devices.pump !== 'boolean' ||
+    typeof pending.devices.lamp !== 'boolean') {
+    throw new Error('待回传采样格式无效');
   }
   return data;
 }

@@ -190,13 +190,39 @@ test('趋势：只记录采样，保留 48 条，按采样顺序计算统计值'
 });
 
 test('迁移：保留一代快照的规则、日志和设备，以空历史开启二代采样', () => {
-  const { history, ...state } = engine.manual(initialSnapshot(), Device.Lamp, true);
+  const { history, pendingDelivery, ...state } = engine.manual(initialSnapshot(), Device.Lamp, true);
   const legacy = { ...state, version: 1 };
   const upgraded = decodeSnapshot(JSON.stringify(legacy));
-  assert.deepEqual(upgraded, { ...legacy, version: 2, history: [] });
+  assert.deepEqual(upgraded, { ...legacy, version: 2, history: [], pendingDelivery: null });
   const sampled = engine.simulate(upgraded, sunny, '升级后采样');
   assert.equal(sampled.history.length, 1);
   assert.ok(sampled.logs.some(entry => entry.kind === LogKind.Manual));
+});
+
+test('平台回传：同一待回传采样只执行一次，重发保留原设备结果', () => {
+  const staged = engine.stagePlatformSample(initialSnapshot(), 'sample-a', sunny, '高温测试');
+  assert.deepEqual(staged.pendingDelivery, { sampleId: 'sample-a', label: '高温测试',
+    devices: { fan: true, pump: true, lamp: false } });
+  const manuallyChanged = engine.manual(staged, Device.Fan, false);
+  const restored = decodeSnapshot(JSON.stringify(manuallyChanged));
+  assert.equal(restored.devices.fan, false);
+  assert.equal(restored.pendingDelivery.devices.fan, true);
+  assert.strictEqual(engine.stagePlatformSample(restored, 'sample-a', sunny, '高温测试'), restored);
+  const cleared = engine.finishPlatformDelivery(restored);
+  assert.deepEqual(cleared.history, restored.history);
+  assert.deepEqual(cleared.logs, restored.logs);
+  assert.equal(cleared.pendingDelivery, null);
+  const replaced = engine.stagePlatformSample(restored, 'sample-b', rainy, '阴雨测试');
+  assert.equal(replaced.pendingDelivery.sampleId, 'sample-b');
+  assert.equal(replaced.history.length, 2);
+});
+
+test('平台回传存档：兼容缺少队列字段的快照并拒绝错误状态', () => {
+  const { pendingDelivery, ...v11 } = engine.simulate(initialSnapshot(), sunny, '旧版历史');
+  assert.deepEqual(decodeSnapshot(JSON.stringify(v11)), { ...v11, pendingDelivery: null });
+  const staged = engine.stagePlatformSample(initialSnapshot(), 'sample-a', sunny, '高温测试');
+  staged.pendingDelivery.devices = { fan: 'on', pump: true, lamp: false };
+  assert.throws(() => decodeSnapshot(JSON.stringify(staged)), /待回传采样/);
 });
 
 test('持久化校验：组合规则和采样历史往返一致，拒绝失序或越界记录', () => {
