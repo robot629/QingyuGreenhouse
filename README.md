@@ -6,9 +6,52 @@
 
 ## 联调验证视频
 
-实测录屏展示网页发布采样、HarmonyOS 模拟器采样并回传，以及动态温室从晴热排风灌溉切换到阴雨补光的过程。
+在 HarmonyOS 5.0.5（API 17）模拟器运行青屿温室 1.3.0。左侧是电脑仿真台和动态温室，右侧是实际运行的手机应用。视频约 55 秒，包含两轮完整的采样与回传。
 
 https://github.com/user-attachments/assets/a36b1650-d3d7-4b13-82ac-440636b5449c
+
+| 时间 | 可核对的操作与结果 |
+| --- | --- |
+| 00:03–00:21 | 网页发布晴热干燥。手机点「采样并回传」，网页出现三阶段时间及设备结果 |
+| 00:21–00:27 | 打开动态温室，风扇转动、喷头出水，补光灯关闭 |
+| 00:27–00:45 | 网页发布阴雨低光，手机读取第二轮并更新设备状态 |
+| 00:45–00:55 | 动态温室停风停泵、开启补光，手机端同时显示补光灯运行中 |
+
+### 平台与手机应用的连接
+
+```mermaid
+flowchart LR
+  Web[电脑浏览器] -->|发布读数| Server[Node.js 仿真服务<br/>电脑 127.0.0.1:8787]
+  Phone[HarmonyOS 应用<br/>采样 · 执行规则 · 保存结果] <-->|HDC 反向转发<br/>读取采样与回传设备状态| Server
+  Server -->|按采样 ID 返回进度和状态| Web
+  Server -->|最近确认的读数与设备结果| Canvas[动态温室 Canvas]
+```
+
+下图取自新版复测。浏览器发布晴热干燥后等待应用读取。手机点击「采样并回传」后，网页用同一个采样 ID `6b95ac86` 显示发布时间、应用采样时间和设备回传时间。
+
+| 网页已发布，手机尚未读取 | 同一轮已读取并回传 |
+| --- | --- |
+| [![晴热采样 6b95ac86 等待回传](docs/demo/platform-published.png)](docs/demo/platform-published.png) | [![晴热采样 6b95ac86 完成回传](docs/demo/platform-applied.png)](docs/demo/platform-applied.png) |
+
+### 回传后的动态温室
+
+动图剪自上面的实测视频。晴热轮次中，扇叶转动、喷头落水。阴雨轮次确认后，两者停止，苗床上方亮起补光。[查看动图原件](docs/demo/dynamic-greenhouse.gif)
+
+![动态温室实录，晴热排风灌溉与阴雨低光补光](docs/demo/dynamic-greenhouse.gif)
+
+| 新版实测轮次 | 温度 / 土壤湿度 / 光照 | 网页与手机一致的设备状态 | 对照截图 |
+| --- | --- | --- | --- |
+| 晴热干燥 `6b95ac86` | 34 °C / 28% / 6400 lx | 排风开、灌溉开、补光关 | [手机](docs/demo/console-sunny.jpeg) · [温室](docs/demo/scene-sunny.png) |
+| 阴雨低光 `c6656f63` | 23 °C / 68% / 1100 lx | 排风关、灌溉关、补光开 | [手机](docs/demo/console-rainy.jpeg) · [温室](docs/demo/scene-rainy.png) |
+
+### 亲自复现
+
+1. 在项目根目录运行 `node simulator/server.mjs`，打开 [电脑仿真台](http://127.0.0.1:8787/) 和 [动态温室](http://127.0.0.1:8787/greenhouse/) 两个页面。
+2. 在 DevEco Studio 启动 HarmonyOS 手机模拟器，运行 `entry`。用 `hdc list targets` 确认已连接，再执行 `hdc rport tcp:8787 tcp:8787`。
+3. 在网页发布「晴热干燥」，观察「应用采样」「设备回传」处于等待状态。在手机控制台下滑至「电脑仿真平台」，点击「采样并回传」。
+4. 回到网页核对同一采样 ID 的三个时间和设备状态，再到动态温室的「应用联动」模式查看效果。用「阴雨低光」重复一轮，对比风扇、喷头和补光变化。
+
+无模拟器时，可以用仓库的命令行客户端驱动同一仿真台，或在动态温室切换到「手动演示」操作设备。 [本机联调和命令行复现说明](docs/本机仿真平台.md)
 
 ## 1.3 手机控制台 · 雨后玻璃温室
 
@@ -19,10 +62,6 @@ HarmonyOS 控制台新增温室实景风格、环境读数卡片和场景切换�
 | <img src="docs/screenshots/console-rainy-v13.jpeg" width="260" alt="阴雨低光时补光灯开启"> | <img src="docs/screenshots/console-sunny-v13.jpeg" width="260" alt="晴热干燥时排风扇与灌溉泵开启"> |
 
 在 DevEco Studio 的 HarmonyOS 手机模拟器运行 `entry` 即可体验。进入控制台后点击场景预设，或向下滑到「电脑仿真平台」获取外部采样。[使用说明](docs/使用说明.md) · [验证记录](docs/验证记录.md)
-
-## 动态温室
-
-从电脑仿真台点「打开动态温室」。在「应用联动」模式，应用回传一轮采样后，场景会同步显示风扇转动、喷头水流和补光变化。切到「手动演示」即可直接操作三个开关，演示动作仅作用于当前页面。[排风与灌溉](docs/screenshots/greenhouse-ventilation.png) · [补光效果](docs/screenshots/greenhouse-grow-light.png)
 
 ## 1.2 新增功能
 
