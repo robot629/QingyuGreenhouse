@@ -4,6 +4,16 @@
 
 首次使用可按操作说明启动应用、发布采样并核对设备状态。[青屿温室使用说明](docs/使用说明.md)
 
+## 1.3 手机控制台 · 雨后玻璃温室
+
+HarmonyOS 控制台新增温室实景风格、环境读数卡片和场景切换栏。补光灯开启时切换到有灯光的温室画面，设备开关与运行数量随规则联动或手动操作更新。自动联动卡片显示最近一轮评估结果，包括规则匹配、设备切换和低优先级跳过数量。
+
+| 阴雨低光 | 晴热干燥 |
+| --- | --- |
+| <img src="docs/screenshots/console-rainy-v13.jpeg" width="260" alt="阴雨低光时补光灯开启"> | <img src="docs/screenshots/console-sunny-v13.jpeg" width="260" alt="晴热干燥时排风扇与灌溉泵开启"> |
+
+在 DevEco Studio 的 HarmonyOS 手机模拟器运行 `entry` 即可体验。进入控制台后点击场景预设，或向下滑到「电脑仿真平台」获取外部采样。[使用说明](docs/使用说明.md) · [验证记录](docs/验证记录.md)
+
 ## 动态温室
 
 从电脑仿真台点「打开动态温室」。在「应用联动」模式，应用回传一轮采样后，场景会同步显示风扇转动、喷头水流和补光变化。切到「手动演示」即可直接操作三个开关，演示动作仅作用于当前页面。[排风与灌溉](docs/screenshots/greenhouse-ventilation.png) · [补光效果](docs/screenshots/greenhouse-grow-light.png)

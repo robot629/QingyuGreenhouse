@@ -1,4 +1,5 @@
 import { LengthMetrics } from '@kit.ArkUI';
+import { intl } from '@kit.LocalizationKit';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { GreenhouseEngine, RULE_LIMIT } from '../domain/GreenhouseEngine';
@@ -13,17 +14,20 @@ import { RulePreview, TrendPanel } from '../components/InsightPanels';
 import { SimulatorClient } from '../data/SimulatorClient';
 import { PlatformSampleOutdatedError, SimulatorHttpTransport } from '../data/SimulatorHttpTransport';
 
-const BG = '#F4F6EE';
-const PAPER = '#FFFFFF';
-const INK = '#15342A';
-const MUTED = '#52665D';
-const FOREST = '#104B3D';
-const MINT = '#E1EEDD';
-const LIME = '#D6EEA4';
-const LINE = '#E3E9DE';
+const BG = '#F1F6EE';
+const PAPER = '#F8FCF6';
+const INK = '#16382C';
+const MUTED = '#4D6B60';
+const FOREST = '#245944';
+const MINT = '#E3EEE4';
+const LINE = '#D3E2D6';
 const WARN = '#9B382A';
 const WARM = '#F8E4CC';
-const BLUE = '#DFEBED';
+const READING_FORMAT = new intl.NumberFormat('zh-Hans-CN');
+const NAV_ICONS: Resource[] = [
+  $r('sys.symbol.house'), $r('sys.symbol.slider_horizontal_2'), $r('sys.symbol.histogram'),
+  $r('sys.symbol.doc_plaintext')
+];
 
 class Preset {
   readonly name: string;
@@ -55,9 +59,9 @@ const DEVICE_OPTIONS: SelectOption[] = DEVICES.map((device: Device): SelectOptio
 });
 
 const PRESETS: Preset[] = [
+  new Preset('日常环境', { temperature: 24, humidity: 54, light: 4200 }),
   new Preset('晴热干燥', { temperature: 34, humidity: 28, light: 6400 }),
-  new Preset('阴雨低光', { temperature: 23, humidity: 68, light: 1100 }),
-  new Preset('日常环境', { temperature: 24, humidity: 54, light: 4200 })
+  new Preset('阴雨低光', { temperature: 23, humidity: 68, light: 1100 })
 ];
 const CURRENT_READING_OPTION: SelectOption = { value: '当前读数' };
 const PREVIEW_OPTIONS: SelectOption[] = [CURRENT_READING_OPTION].concat(
@@ -66,20 +70,23 @@ const PREVIEW_OPTIONS: SelectOption[] = [CURRENT_READING_OPTION].concat(
 @Component
 struct SensorTile {
   @Prop caption: string = '';
-  @Prop value: string = '';
+  @Prop value: number = 0;
   @Prop unit: string = '';
-  @Prop tint: string = MINT;
+  @Prop accent: string = FOREST;
 
   build() {
-    Column({ space: 8 }) {
-      Text(this.caption).fontSize(13).fontColor(MUTED).maxLines(1)
-      Row({ space: 4 }) {
-        Text(this.value).fontSize(24).fontWeight(FontWeight.Bold).fontColor(INK).maxLines(1)
-          .minFontSize(16).maxFontSize(24)
-        Text(this.unit).fontSize(11).fontColor(MUTED)
+    Column({ space: 4 }) {
+      Row({ space: 5 }) {
+        Circle().width(6).height(6).fill(this.accent)
+        Text(this.caption).fontSize(12).fontColor(MUTED)
+      }
+      Row({ space: 3 }) {
+        Text(READING_FORMAT.format(this.value)).fontSize(23).fontWeight(FontWeight.Bold).fontColor(INK).maxLines(1)
+          .minFontSize(15).maxFontSize(23)
+        Text(this.unit).fontSize(11).fontColor(MUTED).margin({ bottom: 3 })
       }.alignItems(VerticalAlign.Bottom)
-    }.alignItems(HorizontalAlign.Start).padding(12).layoutWeight(1)
-      .constraintSize({ minHeight: 77 }).backgroundColor(this.tint).borderRadius(16)
+    }.alignItems(HorizontalAlign.Start).padding({ left: 10, right: 7, top: 8, bottom: 8 }).layoutWeight(1)
+      .backgroundColor(PAPER).border({ width: 1, color: LINE }).borderRadius(13)
   }
 }
 
@@ -328,17 +335,69 @@ struct Index {
   }
 
   @Builder hero() {
-    Stack({ alignContent: Alignment.End }) {
-      Circle().width(174).height(174).fill('#216352').position({ x: '65%', y: 18 })
-      Circle().width(104).height(104).fill('#2E755F').position({ x: '78%', y: 48 })
-      Column({ space: 8 }) {
-        Text('环境概览').fontSize(13).fontColor(LIME).fontWeight(FontWeight.Medium)
-        Text(DEVICES.filter((device: Device): boolean => readDevice(this.snapshot.devices, device)).length +
-          ' / 3 台设备运行中').fontSize(26).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-        Text(this.snapshot.rules.filter((rule: Rule): boolean => rule.enabled).length +
-          ' 条启用规则 · 本地模拟').fontSize(13).fontColor('#CCE1D8')
-      }.width('100%').alignItems(HorizontalAlign.Start).padding(20)
-    }.width('100%').clip(true).backgroundColor(FOREST).borderRadius(22)
+    Stack({ alignContent: Alignment.BottomStart }) {
+      Image(this.snapshot.devices.lamp ? $rawfile('greenhouse_lit.jpg') : $rawfile('greenhouse_unlit.jpg'))
+        .width('100%').height('100%').objectFit(ImageFit.Cover).alt($rawfile('greenhouse_unlit.jpg'))
+        .accessibilityLevel('no')
+      Column().width('100%').height('100%').linearGradient({
+        direction: GradientDirection.Bottom,
+        colors: [['#000B241B', 0.25], ['#620B241B', 0.59], ['#F20B241B', 1]]
+      })
+      Column({ space: 5 }) {
+        Text(this.snapshot.history[0]?.label ?? '当前环境').fontSize(12).fontColor('#E7F6E7')
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .padding({ top: 4, bottom: 4, left: 8, right: 8 })
+          .backgroundColor('#C02C4B3C').border({ width: 1, color: '#628C77' }).borderRadius(7)
+        Text(this.runningDeviceNames().length + ' 台设备运行中')
+          .fontSize(28).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+        Text(this.runningDeviceText()).fontSize(13).fontColor('#E0EDE0').maxLines(2)
+      }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 15, right: 15, bottom: 15 })
+    }.width('100%').height(164).clip(true).backgroundColor(FOREST).borderRadius(20)
+  }
+
+  private runningDeviceNames(): string[] {
+    return DEVICES.filter((device: Device): boolean => readDevice(this.snapshot.devices, device))
+      .map((device: Device): string => deviceName(device));
+  }
+
+  private runningDeviceText(): string {
+    const names = this.runningDeviceNames();
+    return names.length > 0 ? names.join('、') + '已开启' : '排风、灌溉与补光均已关闭';
+  }
+
+  private latestDeviceEvent(): EventLog | undefined {
+    return this.snapshot.logs.find((event: EventLog): boolean =>
+      event.kind === LogKind.Automation || event.kind === LogKind.Manual);
+  }
+
+  @Builder consoleHeader() {
+    Column({ space: 6 }) {
+      Row({ space: 8 }) {
+        Image($r('app.media.app_icon')).width(27).height(27).borderRadius(8).accessibilityLevel('no')
+        Text('青屿温室').fontColor(INK).fontSize(15).fontWeight(FontWeight.Bold)
+      }.width('100%')
+      Text('控制台').fontColor(INK).fontSize(30).fontWeight(FontWeight.Bold)
+    }.alignItems(HorizontalAlign.Start).width('100%').padding({ top: 10 })
+  }
+
+  @Builder automationStatus() {
+    Column({ space: 5 }) {
+      Row({ space: 6 }) {
+        Circle().width(7).height(7).fill(this.latestDeviceEvent() ? '#4D886D' : '#879B91')
+        Text(this.latestDeviceEvent()?.kind === LogKind.Manual ? '手动控制' : '自动联动')
+          .fontSize(15).fontWeight(FontWeight.Bold).fontColor(INK).layoutWeight(1)
+        if (this.latestDeviceEvent()) {
+          Text(this.displayTime(this.latestDeviceEvent()?.at ?? 0)).fontSize(11).fontColor(MUTED)
+        }
+      }.width('100%')
+      if (this.latestDeviceEvent()?.kind === LogKind.Automation) {
+        Text('环境读数  →  规则判断  →  设备响应').fontSize(11).fontColor(FOREST)
+          .padding({ left: 8, right: 8, top: 2, bottom: 2 }).backgroundColor('#F1F8EF').borderRadius(6)
+      }
+      Text(this.latestDeviceEvent()?.message ?? '选择一个采样场景，查看规则执行结果。')
+        .fontSize(12).fontColor(FOREST)
+    }.width('100%').alignItems(HorizontalAlign.Start).padding(10)
+      .backgroundColor('#DFEDE3').border({ width: 1, color: '#C4DCCD' }).borderRadius(13)
   }
 
   private visibleDevices(): DeviceRowState[] {
@@ -350,21 +409,18 @@ struct Index {
   }
 
   @Builder deviceRow(id: Device, isOn: boolean) {
-    Row({ space: 12 }) {
-      Text(deviceName(id).slice(0, 1)).fontSize(16).fontWeight(FontWeight.Bold).fontColor(FOREST)
-        .height(38).width(38).borderRadius(12).textAlign(TextAlign.Center).backgroundColor(MINT)
-      Column({ space: 3 }) {
-        Text(deviceName(id)).fontSize(16).fontWeight(FontWeight.Medium).fontColor(INK)
-        Text(isOn ? '运行中' : '已关闭').fontSize(12).fontColor(isOn ? FOREST : MUTED)
-      }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-      Toggle({ type: ToggleType.Switch, isOn: isOn }).selectedColor(FOREST)
+    Row({ space: 8 }) {
+      Text(deviceName(id)).fontSize(14).fontWeight(FontWeight.Medium).fontColor(INK).layoutWeight(1)
+      Text(isOn ? '运行中' : '已关闭').fontSize(11).fontColor(isOn ? FOREST : MUTED)
+      Toggle({ type: ToggleType.Switch, isOn: isOn }).selectedColor('#38765B')
+        .switchStyle({ unselectedColor: '#CCDCD0' })
         .accessibilityText(deviceName(id)).enabled(!this.busy)
         .onChange((on: boolean) => {
           if (on !== readDevice(this.snapshot.devices, id)) {
             this.commit(state => this.engine.manual(state, id, on), deviceName(id) + '状态已保存。');
           }
         })
-    }.width('100%').padding(12).borderRadius(15).backgroundColor(PAPER)
+    }.width('100%').constraintSize({ minHeight: 40 })
   }
 
   @Builder sliderRow(sensor: Sensor, value: number, change: (value: number) => void) {
@@ -381,27 +437,29 @@ struct Index {
 
   @Builder dashboard() {
     Scroll() {
-      Column({ space: 12 }) {
-        this.header('青屿温室', '环境监测与设备控制')
-        this.banner()
+      Column({ space: 9 }) {
+        this.consoleHeader()
         this.hero()
         Row({ space: 8 }) {
-          SensorTile({ caption: '温度', value: this.snapshot.reading.temperature.toString(), unit: '°C', tint: WARM })
-          SensorTile({ caption: '土壤湿度', value: this.snapshot.reading.humidity.toString(), unit: '%', tint: MINT })
-          SensorTile({ caption: '光照', value: this.snapshot.reading.light.toString(), unit: 'lx', tint: BLUE })
+          SensorTile({ caption: '温度', value: this.snapshot.reading.temperature, unit: '°C', accent: '#B77051' })
+          SensorTile({ caption: '土壤湿度', value: this.snapshot.reading.humidity, unit: '%', accent: '#59888D' })
+          SensorTile({ caption: '光照', value: this.snapshot.reading.light, unit: 'lx', accent: '#AA792D' })
         }.width('100%')
-        Column({ space: 9 }) {
+        Column({ space: 7 }) {
           Row() {
-            Text('模拟采样').fontSize(18).fontWeight(FontWeight.Bold).fontColor(INK).layoutWeight(1)
-            this.smallButton(this.custom ? '收起' : '自定义', () => { this.openCustom(); })
+            Text('模拟采样').fontSize(17).fontWeight(FontWeight.Bold).fontColor(INK).layoutWeight(1)
+            Button(this.custom ? '收起' : '自定义', { type: ButtonType.Capsule })
+              .height(32).fontSize(12).fontColor(FOREST).backgroundColor(MINT)
+              .padding({ left: 11, right: 11 }).enabled(!this.busy).onClick(() => { this.openCustom(); })
           }.width('100%')
-          Flex({ wrap: FlexWrap.Wrap }) {
+          Row({ space: 3 }) {
             ForEach(PRESETS, (preset: Preset) => {
-              Button(preset.name).fontSize(13).fontColor(FOREST).backgroundColor(MINT)
-                .height(36).margin({ right: 7, bottom: 5 }).padding({ left: 12, right: 12 })
+              Button(preset.name, { type: ButtonType.Normal }).layoutWeight(1).height(34).borderRadius(8)
+                .fontSize(13).fontWeight(FontWeight.Medium).fontColor(INK).padding({ left: 2, right: 2 })
+                .backgroundColor(this.snapshot.history[0]?.label === preset.name ? PAPER : MINT)
                 .enabled(!this.busy).onClick(() => { this.runSample(preset.reading, preset.name); })
             }, (preset: Preset): string => preset.name)
-          }.width('100%')
+          }.width('100%').padding(4).backgroundColor(MINT).borderRadius(11)
           if (this.custom) {
             this.sliderRow(Sensor.Temperature, this.simTemp, (value: number) => { this.simTemp = value; })
             this.sliderRow(Sensor.Humidity, this.simHumidity, (value: number) => { this.simHumidity = value; })
@@ -411,7 +469,19 @@ struct Index {
               this.runSample(reading, '自定义采样');
             }, true)
           }
-        }.width('100%').padding(14).borderRadius(18).backgroundColor(PAPER).alignItems(HorizontalAlign.Start)
+        }.width('100%').padding(11).borderRadius(14).border({ width: 1, color: LINE })
+          .backgroundColor(PAPER).alignItems(HorizontalAlign.Start)
+        this.automationStatus()
+        Column({ space: 2 }) {
+          Text('设备控制').fontSize(17).fontWeight(FontWeight.Bold).fontColor(INK).margin({ bottom: 3 })
+          ForEach(this.visibleDevices(), (device: DeviceRowState, index: number) => {
+            if (index > 0) {
+              Divider().color(LINE)
+            }
+            this.deviceRow(device.id, device.isOn)
+          }, (device: DeviceRowState): string => device.id + '-' + device.isOn + '-' + device.revision)
+        }.width('100%').alignItems(HorizontalAlign.Start).padding(11)
+          .backgroundColor(PAPER).border({ width: 1, color: LINE }).borderRadius(14)
         Column({ space: 8 }) {
           Row({ space: 10 }) {
             Column({ space: 3 }) {
@@ -427,11 +497,8 @@ struct Index {
               this.smallButton('重发回传', () => { this.syncPlatform(false); })
             }.width('100%').padding(8).backgroundColor(WARM).borderRadius(10)
           }
-        }.width('100%').padding(14).backgroundColor(PAPER).borderRadius(18)
-        Text('设备控制').fontSize(18).fontWeight(FontWeight.Bold).fontColor(INK).margin({ top: 4 })
-        ForEach(this.visibleDevices(), (device: DeviceRowState) => {
-          this.deviceRow(device.id, device.isOn)
-        }, (device: DeviceRowState): string => device.id + '-' + device.isOn + '-' + device.revision)
+        }.width('100%').padding(11).backgroundColor(PAPER).border({ width: 1, color: LINE }).borderRadius(14)
+        this.banner()
       }.padding({ left: 16, right: 16, bottom: 20 })
         .constraintSize({ maxWidth: 580 }).width('100%').alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%').scrollBar(BarState.Off).align(Alignment.Top)
@@ -632,12 +699,12 @@ struct Index {
 
   @Builder navLabel(label: string, index: number) {
     Column({ space: 3 }) {
-      Text(index === 0 ? '⌂' : index === 1 ? '⇄' : index === 2 ? '∿' : '≡')
-        .fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.tab === index ? FOREST : MUTED)
+      SymbolGlyph(NAV_ICONS[index]).fontSize(18).fontColor([this.tab === index ? FOREST : MUTED])
+        .accessibilityLevel('no')
       Text(label).fontSize(12).fontWeight(this.tab === index ? FontWeight.Bold : FontWeight.Medium)
         .fontColor(this.tab === index ? FOREST : MUTED)
-    }.justifyContent(FlexAlign.Center).height(49).width('88%')
-      .borderRadius(16).backgroundColor(this.tab === index ? MINT : PAPER)
+    }.justifyContent(FlexAlign.Center).height(47).width('88%')
+      .borderRadius(11).backgroundColor(this.tab === index ? MINT : PAPER)
   }
 
   build() {
