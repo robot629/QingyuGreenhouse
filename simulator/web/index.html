@@ -4,75 +4,70 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#123d32">
-  <title>青屿温室 · 仿真台</title>
+  <title>青屿温室 · 数据采集</title>
   <link rel="stylesheet" href="/panel.css">
   <script type="module" src="/panel.mjs"></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="frame">
-      <div class="brand"><span class="seed" aria-hidden="true"></span>青屿温室</div>
-      <span id="connection" role="status">正在连接</span>
-      <h1>温室仿真台</h1>
-      <p>发布一组环境数据，在手机应用点击「采样并回传」，即可在此查看联动结果。</p>
-      <a class="scene-link" href="/greenhouse/">打开动态温室 <span aria-hidden="true">↗</span></a>
-    </div>
-  </header>
-  <main class="frame">
-    <div class="workspace">
-      <section class="card" aria-labelledby="controls-title">
-        <h2 id="controls-title">发布采样</h2>
-        <fieldset id="controls">
-          <legend class="sr-only">采样设置</legend>
-          <h3>场景预设</h3>
-          <div class="presets" id="presets">
-            <button type="button" data-scenario="normal">日常环境</button>
-            <button type="button" data-scenario="sunny">晴热干燥</button>
-            <button type="button" data-scenario="rainy">阴雨低光</button>
-            <button type="button" data-scenario="threshold">阈值边界</button>
-            <button type="button" data-scenario="hotWet">高温湿润</button>
-          </div>
-          <form id="custom">
-            <h3>自定义读数</h3>
-            <div class="inputs">
-              <label>温度 (°C)<input name="temperature" type="number" required min="0" max="60" step="1" value="24"></label>
-              <label>土壤湿度 (%)<input name="humidity" type="number" required min="0" max="100" step="1" value="54"></label>
-              <label>光照 (lx)<input name="light" type="number" required min="0" max="10000" step="1" value="4200"></label>
-            </div>
-            <label>采样名称（可选）<input name="label" type="text" maxlength="32" placeholder="例如：仅满足温度条件"></label>
-            <button type="submit" class="primary">发布自定义采样</button>
-          </form>
-        </fieldset>
-        <p id="feedback" role="status"></p>
-      </section>
-      <section class="card current" aria-labelledby="current-title">
-        <div class="section-head">
-          <h2 id="current-title">当前采样</h2>
-          <span id="sample-id" class="identifier"></span>
-        </div>
-        <h3 id="sample-label">正在获取数据</h3>
+  <header class="site-header"><div class="frame">
+    <a href="/" class="brand"><svg aria-hidden="true" viewBox="0 0 40 38"><path fill="none" stroke="#fffdf6" stroke-width="3" stroke-linejoin="round" d="M5 31V16L16 7l11 9v15H5Zm11 0V19m1-12h7l11 9v15h-8"/><circle fill="#ff9852" cx="33" cy="7" r="4"/></svg>青屿温室</a>
+    <nav aria-label="平台导航">
+      <a href="/" aria-current="page">数据采集</a>
+      <a href="/greenhouse/" >动态温室</a>
+    </nav>
+    <span id="connection" role="status">正在连接</span>
+  </div></header>
+  <main class="frame workspace">
+    <section class="current" aria-labelledby="current-title">
+      <div class="section-head">
+        <h1 id="current-title">当前采样</h1>
+        <a class="scene-link" href="/greenhouse/">打开动态温室 ↗</a>
+      </div>
+      <div class="instruments">
+        <div class="sample"><h2 id="sample-label">正在获取数据</h2><span id="sample-id"></span></div>
         <dl class="readings">
-          <div><dt>温度</dt><dd><strong id="temperature">—</strong> °C</dd></div>
-          <div><dt>土壤湿度</dt><dd><strong id="humidity">—</strong> %</dd></div>
-          <div><dt>光照</dt><dd><strong id="light">—</strong> lx</dd></div>
+          <div><dt>温度</dt><dd><strong id="temperature">—</strong> °C</dd><svg class="trend" id="temperature-trend" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+          <div><dt>土壤湿度</dt><dd><strong id="humidity">—</strong> %</dd><svg class="trend" id="humidity-trend" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+          <div><dt>光照</dt><dd><strong id="light">—</strong> lx</dd><svg class="trend" id="light-trend" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"></svg></div>
         </dl>
+        <p class="scale" id="scale"></p>
         <ol class="stages" aria-label="联调进度">
           <li id="published-stage"><strong>平台发布</strong><span>等待发布</span></li>
           <li id="read-stage"><strong>应用采样</strong><span>等待读取</span></li>
           <li id="result-stage"><strong>设备回传</strong><span>等待回传</span></li>
         </ol>
         <dl class="devices" aria-label="本轮回传的设备状态">
-          <div><dt>排风扇</dt><dd id="fan">待回传</dd></div>
-          <div><dt>灌溉泵</dt><dd id="pump">待回传</dd></div>
-          <div><dt>补光灯</dt><dd id="lamp">待回传</dd></div>
+          <div><dt><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1.7"/><path d="M11 10C8 6 11 3 14 5Q16 6 13 10M14 11C18 8 21 11 19 14Q18 16 14 13M13 14C16 18 13 21 10 19Q8 18 11 14M10 13C6 16 3 13 5 10Q6 8 10 11"/></svg>排风扇</dt><dd id="fan">待回传</dd></div>
+          <div><dt><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C9 7 5 10 5 14a7 7 0 0 0 14 0c0-4-4-7-7-12ZM8.5 14a3.5 3.5 0 0 0 3.5 3.5"/></svg>灌溉泵</dt><dd id="pump">待回传</dd></div>
+          <div><dt><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M8 6h8l5 7H3l5-7Zm1 7a3 3 0 0 0 6 0M12 19v3m-6-5-2 3m14-3 2 3"/></svg>补光灯</dt><dd id="lamp">待回传</dd></div>
         </dl>
-      </section>
-    </div>
-    <section class="card" aria-labelledby="history-title">
-      <div class="section-head history-head">
-        <h2 id="history-title">最近采样</h2>
-        <span>保留本次仿真服务运行期间的最近 12 轮</span>
       </div>
+    </section>
+    <aside aria-labelledby="controls-title">
+      <h2 id="controls-title">发布采样</h2>
+      <fieldset id="controls">
+        <legend class="sr-only">采样设置</legend>
+        <h3>点击场景直接发布</h3>
+        <div class="presets" id="presets">
+          <button type="button" data-scenario="normal">日常环境<span></span></button>
+          <button type="button" data-scenario="sunny">晴热干燥<span></span></button>
+          <button type="button" data-scenario="rainy">阴雨低光<span></span></button>
+          <button type="button" data-scenario="threshold">阈值边界<span></span></button>
+          <button type="button" data-scenario="hotWet">高温湿润<span></span></button>
+        </div>
+        <form id="custom">
+          <h3>自定义读数</h3>
+          <div class="adjust">温度<input type="range" min="0" max="60" value="24" aria-label="调节温度"><input name="temperature" type="number" required min="0" max="60" step="1" value="24" aria-label="温度 °C"><span>°C</span></div>
+          <div class="adjust">土壤湿度<input type="range" min="0" max="100" value="54" aria-label="调节土壤湿度"><input name="humidity" type="number" required min="0" max="100" step="1" value="54" aria-label="土壤湿度 %"><span>%</span></div>
+          <div class="adjust">光照<input type="range" min="0" max="10000" value="4200" aria-label="调节光照"><input name="light" type="number" required min="0" max="10000" step="1" value="4200" aria-label="光照 lx"><span>lx</span></div>
+          <input name="label" type="text" maxlength="32" placeholder="采样名称（可选）" aria-label="采样名称">
+          <button type="submit" class="primary">发布自定义采样</button>
+        </form>
+      </fieldset>
+      <p id="feedback" role="status">发布后，在手机点「采样并回传」。</p>
+    </aside>
+    <section class="history" aria-labelledby="history-title">
+      <div class="section-head"><h2 id="history-title">最近采样</h2><span>本次运行 · 最多 12 轮</span></div>
       <div class="table-wrap">
         <table>
           <thead><tr><th scope="col">采样</th><th scope="col">环境读数</th><th scope="col">回传结果</th><th scope="col">发布时间</th></tr></thead>

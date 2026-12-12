@@ -57,7 +57,39 @@ function addCell(row, value) {
   return cell;
 }
 
+// Use only published samples. A single point does not imply a trend.
+function drawTrends(rounds) {
+  const samples = rounds.map(round => round.sample.reading).reverse();
+  element('scale').textContent = samples.length === 1 ? '仅 1 次采样，发布下一组后可查看变化' :
+    `最近 ${samples.length} 次采样 · 各指标独立缩放，最新在右`;
+  for (const sensor of ['temperature', 'humidity', 'light']) {
+    const chart = element(sensor + '-trend');
+    const values = samples.map(reading => reading[sensor]);
+    const min = Math.min(...values);
+    const span = Math.max(...values) - min;
+    const points = values.map((value, i) => [
+      values.length === 1 ? 197 : 3 + 194 * i / (values.length - 1),
+      span ? 31 - 28 * (value - min) / span : 17
+    ]);
+    chart.replaceChildren();
+    function add(tag, attributes) {
+      const child = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [name, value] of Object.entries(attributes)) child.setAttribute(name, value);
+      chart.append(child);
+    }
+    add('path', { d: 'M0 33H200', stroke: '#cdd6cd', 'stroke-dasharray': '3 3' });
+    if (points.length > 1) {
+      add('polygon', { points: '3,34 ' + points.join(' ') + ' 197,34', fill: 'currentColor', opacity: .08 });
+      add('polyline', { points: points.join(' '), stroke: 'currentColor', 'stroke-width': 1.8,
+        'stroke-linejoin': 'round', fill: 'none', 'vector-effect': 'non-scaling-stroke' });
+    }
+    const [cx, cy] = points.at(-1);
+    add('circle', { cx, cy, r: 3, fill: 'currentColor' });
+  }
+}
+
 function renderHistory(rounds) {
+  drawTrends(rounds);
   const rows = document.createDocumentFragment();
   for (const { sample, publishedAt, readAt, result } of rounds) {
     const row = document.createElement('tr');
@@ -97,6 +129,10 @@ async function refresh() {
     const next = JSON.stringify(rounds);
     if (next !== displayed) {
       renderRound(rounds[0]);
+      if (!publishing && feedback.dataset.error !== 'true') {
+        feedback.textContent = rounds[0].result ? '本轮已回传，可在动态温室查看。' :
+          '发布后，在手机点「采样并回传」。';
+      }
       renderHistory(rounds);
       displayed = next;
     }
@@ -141,6 +177,28 @@ custom.addEventListener('submit', event => {
   };
   publish('/api/sample', { label: fields.label.value, reading });
 });
+
+for (const row of custom.querySelectorAll('.adjust')) {
+  const [range, number] = row.querySelectorAll('input');
+  range.addEventListener('input', () => { number.value = range.value; });
+  number.addEventListener('input', () => {
+    if (number.validity.valid) range.value = number.value;
+  });
+}
+
+async function loadPresets() {
+  try {
+    const presets = await request('/api/scenarios');
+    for (const button of document.querySelectorAll('[data-scenario]')) {
+      const { temperature, humidity, light } = presets[button.dataset.scenario].reading;
+      button.querySelector('span').textContent = `${temperature} °C  /  ${humidity}%  /  ${light} lx`;
+    }
+  } catch {
+    // The publish controls still work if the preview request fails.
+    setTimeout(loadPresets, 10000);
+  }
+}
+loadPresets();
 
 async function poll() {
   if (!publishing) await refresh();

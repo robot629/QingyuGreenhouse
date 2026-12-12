@@ -26,7 +26,7 @@ function paint(time) {
   frame = null;
   context.setTransform(canvas.width / WORLD_WIDTH, 0, 0, canvas.height / WORLD_HEIGHT, 0, 0);
   const { reading, devices } = scene;
-  drawGreenhouse(context, reading ?? demoReading, devices, motionPreference.matches ? 0 : time);
+  drawGreenhouse(context, reading ?? demoReading, devices, motionPreference.matches ? 0 : time, element('annotations').checked);
   if (!motionPreference.matches && (devices.fan || devices.pump)) scheduleDraw();
 }
 
@@ -74,6 +74,48 @@ for (const row of deviceRows) {
   });
 }
 
+element('annotations').addEventListener('change', scheduleDraw);
+const viewport = canvas.parentElement;
+const expand = element('expand');
+// A modal still fills the available window in embedded browsers that
+// expose the Fullscreen API but reject requests from the host.
+const enlarged = document.createElement('dialog');
+enlarged.setAttribute('aria-label', '温室视图');
+document.body.append(enlarged);
+const originalParent = viewport.parentElement;
+function resizeView() {
+  const large = enlarged.open || document.fullscreenElement === viewport;
+  expand.title = large ? '退出全屏' : '放大温室视图';
+  expand.setAttribute('aria-label', expand.title);
+  scheduleDraw();
+}
+enlarged.addEventListener('close', () => {
+  originalParent.insertBefore(viewport, element('sample-label').parentElement);
+  resizeView();
+  expand.focus({ preventScroll: true });
+});
+expand.addEventListener('click', async () => {
+  if (enlarged.open) {
+    enlarged.close();
+    return;
+  }
+  if (document.fullscreenElement === viewport) {
+    await document.exitFullscreen();
+    return;
+  }
+  if (document.fullscreenEnabled) {
+    try {
+      await viewport.requestFullscreen();
+      return;
+    } catch {
+      // Continue with the window-sized viewer.
+    }
+  }
+  enlarged.append(viewport);
+  enlarged.showModal();
+  resizeView();
+});
+document.addEventListener('fullscreenchange', resizeView);
 motionPreference.addEventListener('change', scheduleDraw);
 if (context) {
   new ResizeObserver(entries => {

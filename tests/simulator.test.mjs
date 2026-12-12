@@ -40,8 +40,12 @@ test('平台联动：五个预设场景均完整回传', async t => {
     ['hotWet', { fan: true, pump: false, lamp: false }],
     ['normal', { fan: false, pump: false, lamp: false }]
   ];
+  const before = await status(base);
+  const presets = JSON.parse(await request(base, '/api/scenarios'));
+  assert.deepEqual(await status(base), before, '预览场景不应触发读取或发布');
   for (const [scenario, expected] of cases) {
     const selected = await select(base, scenario);
+    assert.deepEqual(presets[scenario], { label: selected.label, reading: selected.reading });
     const sample = await client.readSample();
     assert.deepEqual(sample, selected);
     assert.equal((await status(base)).currentSampleApplied, false);
@@ -58,7 +62,7 @@ test('平台联动：五个预设场景均完整回传', async t => {
 test('仿真面板：主页、脚本与样式可用，源码路径返回 404', async t => {
   const { base } = await setup(t);
   for (const [path, type, content] of [['/', 'text/html', '发布自定义采样'],
-    ['/panel.css', 'text/css', '.stages'], ['/panel.mjs', 'text/javascript', '/api/state']]) {
+    ['/base.css', 'text/css', '.site-header'], ['/panel.css', 'text/css', '.stages'], ['/panel.mjs', 'text/javascript', '/api/state']]) {
     const response = await fetch(base + path);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('content-type'), type + '; charset=utf-8');

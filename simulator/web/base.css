@@ -1,0 +1,45 @@
+:root {
+  --ink:#152f28; --green:#144738; --orange:#f38845; --paper:#f7f7f0;
+  --line:#d5dbd2; --muted:#5a6b63; --tint:#e6ece4;
+  font:15px/1.5 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums; color:var(--ink); background:var(--paper)
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,p,dl,dd,ol,ul,fieldset {margin:0;padding:0}
+a {color:var(--green);text-decoration:none}
+button,input {font:inherit;color:inherit;border:0;background:none;min-width:0}
+button {cursor:pointer;padding:0}
+button:disabled {opacity:.6;cursor:wait}
+:focus-visible {outline:3px solid #d86423;outline-offset:3px}
+.frame {width:min(1240px,92%);margin:auto}
+.site-header {background:var(--green);color:white}
+.site-header .frame,.brand,nav,nav a,#connection,.section-head,.devices dt,.device-name {display:flex;align-items:center}
+.site-header .frame {height:72px;gap:clamp(30px,7vw,100px)}
+.brand {gap:12px;font-size:21px;letter-spacing:1px;font-weight:700;color:white}
+.brand svg {width:36px}
+nav {height:100%;gap:36px}
+nav a {color:#c9ddd2;height:100%;border-block:3px solid transparent;padding:0 5px}
+nav a:hover,nav a[aria-current] {color:white;border-bottom-color:var(--orange)}
+#connection {gap:10px;color:#eef8ee;margin-left:auto;font-size:13px}
+#connection:before {content:"";width:8px;height:8px;background:#aac5b6;border-radius:50%}
+#connection:is([data-state=online],[data-state=linked]):before {background:#acf099}
+#connection:is([data-state=offline],[data-state=manual]):before {background:#ff9e62}
+.section-head {justify-content:space-between;gap:10px}
+h1 {font-size:27px;letter-spacing:1px}
+h2 {font-size:19px}
+h3,.section-head>span {font-size:13px;color:var(--muted);font-weight:400}
+.readings {display:grid;grid-template-columns:repeat(3,1fr)}
+.readings dt {color:var(--muted);font-size:14px}
+.readings dd {font:16px/1.25 Arial,sans-serif;color:var(--muted);white-space:nowrap}
+.readings strong {font-size:clamp(36px,4vw,56px);font-weight:500;letter-spacing:-.04em;color:var(--ink)}
+.devices svg {width:25px;height:25px;flex:none}
+.devices dt,.device-name {gap:10px;font-weight:600}
+@media(max-width:740px) {
+  .site-header .frame {height:auto;flex-wrap:wrap;gap:0;padding-top:12px}
+  .brand {font-size:18px;gap:8px}.brand svg {width:29px}
+  #connection {font-size:12px;gap:6px}
+  nav {order:3;flex-basis:100%;height:48px;gap:24px;font-size:14px}
+  h1 {font-size:21px} h2 {font-size:17px}
+  .readings strong {font-size:clamp(23px,6.8vw,36px)}
+  .readings dt,.readings dd {font-size:12px}
+}

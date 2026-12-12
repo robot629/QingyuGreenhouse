@@ -42,64 +42,176 @@ function linear(ctx, y1, y2, from, to) {
   return gradient;
 }
 
-function surroundings(ctx, light, temperature) {
-  const brightness = light / 10000;
-  const warmth = temperature / 60;
-  ctx.fillStyle = linear(ctx, 0, 390, `hsl(${162 - warmth * 59} 24% ${72 + brightness * 22}%)`, '#e4ead2');
-  ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-  oval(ctx, 752, 95, 46, 46, `rgba(255, 246, 194, ${0.13 + brightness * 0.69})`);
-  oval(ctx, 752, 95, 62, 62, `rgba(255, 246, 194, ${brightness * 0.14})`);
-  shape(ctx, [[0, 242], [73, 205], [190, 235], [342, 198], [470, 247], [621, 195], [772, 239],
-    [882, 203], [960, 227], [960, 395], [0, 395]], '#c9d7c0');
-  shape(ctx, [[0, 273], [118, 243], [239, 274], [400, 261], [565, 284], [719, 245], [864, 278],
-    [960, 260], [960, 430], [0, 430]], '#b7cab1');
-  ctx.fillStyle = linear(ctx, 314, 570, '#bfceb1', '#a9bc97');
-  ctx.fillRect(0, 314, 960, 256);
-  for (let index = 0; index < 130; index++) {
-    const x = (index * 107 + 13) % 960;
-    const y = 325 + (index * 43) % 245;
-    const length = 2 + (index % 6) * 2;
-    line(ctx, [[x, y], [x + length, y - 2]], index % 2 ? '#a1b48f' : '#bacaa8');
+// The glasshouse is drawn from the central aisle. Its end wall and
+// successive roof frames share a vanishing point at (480, 262).
+function architecture(ctx, { light, temperature }) {
+  const day = Math.min(1, light / 6400);
+  const warm = temperature / 60;
+  ctx.fillStyle = linear(ctx, 0, 315,
+    `hsl(${210 - warm * 28} 39% ${37 + 31 * day}%)`, day < .35 ? '#bfcfcf' : '#fff3cb');
+  ctx.fillRect(0, 0, 960, 570);
+  const halo = ctx.createRadialGradient(719, 100, 13, 719, 100, 176);
+  halo.addColorStop(0, '#fffada');
+  halo.addColorStop(1, '#ffefa400');
+  ctx.globalAlpha = day;
+  ctx.fillStyle = halo;
+  ctx.fillRect(530, 0, 400, 294);
+  oval(ctx, 719, 100, 33, 33, '#fffde0');
+  ctx.globalAlpha = 1;
+  for (const [x, y, s] of [[110, 92, 1], [384, 132, .75], [797, 139, .84], [519, 56, .48]]) {
+    for (let i = 0; i < 8; i++) oval(ctx, x + (i - 4) * 30 * s, y - Math.sin(i * .48) * 13,
+      51 * s, (10 + Math.sin(i * .48) * 14) * s, '#fffce821');
   }
-  oval(ctx, 484, 498, 408, 48, '#758d7652');
+  for (let k = 0; k < 3; k++) {
+    const ridge = [[0, 360]];
+    for (let x = 0; x <= 960; x += 8) {
+      const y = 182 + k * 39 + 25 * Math.sin(x * .014 + 2 * k) +
+        14 * Math.cos(x * .027 + k) + Math.cos(x * .11) * 3;
+      ridge.push([x, y]);
+    }
+    shape(ctx, [...ridge, [960, 360]], ['#98b8ad', '#759d88', '#527e65'][k]);
+  }
+  for (let i = 0; i < 58; i++) {
+    const x = i * 17 + 17 * Math.cos(i);
+    const h = 41 + 54 * (.5 + .5 * Math.sin(i * 1.23));
+    oval(ctx, x, 294 - h / 2, 7 + i % 8, h / 2, i % 3 ? '#426e5c' : '#345e50');
+  }
+  ctx.fillStyle = '#c0dbcc47';
+  ctx.fillRect(0, 0, 960, 344);
+  ctx.fillStyle = linear(ctx, 330, 570, '#8d9b85', '#c4bd9f');
+  ctx.fillRect(0, 330, 960, 240);
+  for (const y of [342, 358, 381, 416, 468, 548]) line(ctx, [[0, y], [960, y]], '#666f5c', 2);
+  for (const x of [34, 189, 333, 480, 627, 771, 926]) {
+    line(ctx, [[480 + (x - 480) * .22, 330], [x, 570]], '#70765f', 2);
+  }
+  for (let i = 0; i < 550; i++) {
+    const x = (i * 133.71) % 960, y = 331 + (i * 41.2) % 240;
+    line(ctx, [[x, y], [x + 1 + i % 6, y]], i % 2 ? '#fffdde48' : '#23382730');
+  }
+  const frame = (points, width = 5) => {
+    line(ctx, points, '#294e44', width);
+    line(ctx, points.map(([x, y]) => [x + 1, y - width * .25]), '#9bb6a3', width * .21);
+  };
+  for (const x of [204, 273, 342, 411, 480, 549, 618, 687, 756]) {
+    const y = 59 + .39 * Math.abs(x - 480);
+    frame([[x, y], [x, 330]], 4);
+    frame([[x, y], [480 + (x - 480) * 2.9, 262 + (y - 262) * 2.9]], 5);
+  }
+  for (const y of [167, 236, 309, 330]) {
+    frame([[0, 262 + (y - 262) * 1.74], [204, y], [756, y], [960, 262 + (y - 262) * 1.74]], 5);
+  }
+  for (const scale of [1, 1.29, 1.72, 2.3]) {
+    const x = 480 - 276 * scale, y = 262 - 95 * scale, floor = 262 + 68 * scale;
+    frame([[x, floor], [x, y], [480, 262 - 203 * scale], [960 - x, y], [960 - x, floor]], 8 * scale);
+    frame([[x, y], [960 - x, y]], scale * 4);
+    for (const side of [1, -1]) {
+      const post = 480 - 276 * scale * side;
+      frame([[post, y + 50 * scale], [post + 83 * scale * side, y - 32 * scale]], 4 * scale);
+    }
+  }
+  // Sliding doors, glass reflections and cast shadows.
+  shape(ctx, [[431, 197], [529, 197], [529, 329], [431, 329]], '#cde4cd85', '#335c50', 6);
+  frame([[480, 197], [480, 329]], 4);
+  rounded(ctx, 468, 257, 5, 22, 2, '#254337');
+  for (const x of [0, 82, 366, 394, 606, 811]) {
+    shape(ctx, [[x, 171], [x + 22, 171], [x - 59, 306], [x - 81, 306]], '#ffffff20');
+  }
+  for (const y of [366, 409, 471, 549]) {
+    shape(ctx, [[0, y], [960, y - 56], [960, y - 47], [0, y + 11]], '#29483a3a');
+  }
+  if (day > .3) {
+    ctx.globalAlpha = day * .23;
+    for (const x of [636, 740, 881]) {
+      shape(ctx, [[x, 0], [x + 69, 0], [x - 231, 480], [x - 330, 480]], '#fff6bc');
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.fillStyle = `rgba(14, 34, 62, ${(1 - day) * .48})`;
+  ctx.fillRect(0, 0, 960, 570);
 }
 
-function greenhouse(ctx) {
-  const glass = '#dce9d6ba';
-  const bar = '#789485';
-  shape(ctx, [[102, 493], [852, 493], [852, 509], [102, 509]], '#647f69');
-  shape(ctx, [[102, 493], [206, 330], [748, 330], [852, 493]], '#b9c6a6', '#5f8067', 2);
-  for (const y of [352, 388, 434, 474]) {
-    const inset = (493 - y) * 0.64;
-    line(ctx, [[102 + inset, y], [852 - inset, y]], '#a2b496');
-  }
-  for (const x of [222, 345, 477, 609, 732]) {
-    line(ctx, [[x * 0.72 + 134, 330], [x, 493]], '#a2b496');
-  }
-  shape(ctx, [[206, 330], [206, 165], [480, 63], [748, 165], [748, 330]], glass, bar, 3);
-  line(ctx, [[206, 233], [748, 233]], bar, 2);
-  line(ctx, [[206, 165], [748, 165]], bar, 3);
-  for (const x of [296, 387, 480, 572, 661]) {
-    line(ctx, [[x, 165], [x, 330]], bar, 2);
-  }
-  shape(ctx, [[102, 493], [102, 194], [206, 165], [206, 330]], '#d4e1c7a0');
-  shape(ctx, [[748, 330], [748, 165], [852, 194], [852, 493]], '#d4e1c7a0');
-  shape(ctx, [[102, 194], [478, 37], [852, 194], [748, 165], [480, 63], [206, 165]], '#f4f5df9c');
-  line(ctx, [[102, 194], [206, 165], [480, 63], [748, 165], [852, 194]], bar, 3);
-  line(ctx, [[102, 321], [206, 253]], bar, 2);
-  line(ctx, [[748, 253], [852, 321]], bar, 2);
-  line(ctx, [[155, 411], [155, 178]], bar, 2);
-  line(ctx, [[800, 411], [800, 178]], bar, 2);
-  line(ctx, [[102, 194], [852, 194]], '#698775', 4);
+function leaf(ctx, x, y, angle, length, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(length, length);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(.14, -.28, .62, -.35, 1, -.06);
+  ctx.bezierCurveTo(.66, .02, .54, .42, 0, 0);
+  ctx.fillStyle = color;
+  ctx.fill();
+  line(ctx, [[0, 0], [.43, -.04], [.81, -.06]], '#e0ea945c', .027);
+  ctx.restore();
 }
 
+function tomato(ctx, x, y, size, seed) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  const tip = 7 * Math.sin(seed);
+  line(ctx, [[0, 2], [tip - 3, -26], [tip + 4, -47], [tip, -74]], '#476636', 3);
+  const greens = ['#285333', '#457b43', '#759f44', '#96b851', '#38683c'];
+  for (let j = 0; j < 14; j++) {
+    const yy = -15 - j * 4.45;
+    const side = j % 2 ? -1 : 1;
+    const stem = tip * (-yy / 71);
+    leaf(ctx, stem, yy, (side < 0 ? Math.PI : 0) + side * (.52 * Math.sin(j + seed) - j / 27),
+      15 + 15 * (1 + Math.cos(j * 1.6 + seed)) / 2, greens[(j + seed) % greens.length]);
+  }
+  if (seed % 3 !== 0) {
+    for (let j = 0; j < 3; j++) {
+      const tx = (seed % 2 ? 9 : -13) + j * 6 - 4;
+      const ty = -46 + j % 2 * 9 + seed % 7;
+      oval(ctx, tx, ty + 2, 6, 6, '#233f2380');
+      oval(ctx, tx, ty, 5.8, 6, j === 1 ? '#e04c26' : '#f98134');
+      oval(ctx, tx + 2, ty - 2, 1.5, 1, '#ffda99');
+      line(ctx, [[tx - 3, ty - 4], [tx, ty - 6], [tx + 3, ty - 4]], '#355b26', 1.8);
+    }
+  }
+  ctx.restore();
+}
+
+function beds(ctx, humidity) {
+  for (let row = 0; row < 3; row++) {
+    const y = [358, 417, 507][row], s = [.73, 1.09, 1.58][row];
+    const inner = [427, 401, 361][row], outer = [167, 55, -72][row];
+    for (let side = 0; side < 2; side++) {
+      ctx.save();
+      if (side) { ctx.translate(960, 0); ctx.scale(-1, 1); }
+      const top = [[outer + 37 * s, y - 38 * s], [inner + 12 * s, y - 38 * s], [inner, y], [outer, y]];
+      shape(ctx, top, `hsl(30 32% ${40 - humidity * .22}%)`, '#694c31', 5);
+      const base = y + 35 * s;
+      shape(ctx, [[outer, y], [inner, y], [inner, base], [outer, base]],
+        linear(ctx, y, base, '#b8824f', '#805737'));
+      shape(ctx, [[inner, y], [inner + 12 * s, y - 38 * s], [inner + 12 * s, base - 38 * s], [inner, base]], '#62422c');
+      line(ctx, [[outer, y + 16 * s], [inner, y + 16 * s]], '#71452e', 2);
+      line(ctx, [[outer, y + 2], [inner, y + 2]], '#e3af72', 4);
+      for (let x = inner - 19 * s; x > outer; x -= 129 * s) {
+        rounded(ctx, x - 5 * s, y, 11 * s, 36 * s, 2, '#3f5145');
+        for (const dy of [6, 29]) oval(ctx, x, y + s * dy, s * 1.7, s * 1.7, '#cccca1');
+      }
+      for (let j = 0; j < 10; j++) {
+        const x = outer + (inner - outer) * (.12 + .083 * j);
+        const seed = 19 * side + 11 * row + j;
+        tomato(ctx, x, y - s * (14 + 7 * (j % 2)), s * (.71 + .32 * Math.abs(Math.cos(seed * 1.8))), seed);
+      }
+      for (let j = 0; j < 57; j++) {
+        const x = outer + (inner - outer) * (.04 + .016 * j);
+        leaf(ctx, x, y - 3 * s, -1.4 + 1.48 * Math.cos(j * 3.5), s * (10 + j % 11),
+          ['#638135', '#91a94a', '#375e35'][j % 3]);
+      }
+      ctx.restore();
+    }
+  }
+}
 function growLight(ctx, active) {
   if (active) {
-    const beam = linear(ctx, 158, 467, '#ffe771d9', '#ffe77100');
+    const beam = linear(ctx, 158, 467, '#ffef92ed', '#ffda5333');
     shape(ctx, [[357, 167], [597, 167], [735, 470], [222, 470]], beam);
   }
-  line(ctx, [[369, 129], [369, 156]], '#577666', 2);
-  line(ctx, [[585, 129], [585, 156]], '#577666', 2);
+  line(ctx, [[369, 81], [369, 156]], '#577666', 2);
+  line(ctx, [[585, 81], [585, 156]], '#577666', 2);
   rounded(ctx, 351, 151, 252, 13, 5, '#3c594e');
   rounded(ctx, 357, 161, 240, 7, 3, active ? '#ffeb83' : '#a3aa94');
   if (active) {
@@ -139,82 +251,77 @@ function fan(ctx, active, time) {
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.quadraticCurveTo(x + 19, y - 8, x + 35, y - 3);
-      ctx.lineWidth = 2.2;
-      ctx.strokeStyle = `rgba(68, 124, 93, ${0.47 * (1 - position / 285)})`;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = `rgba(225, 255, 255, ${0.96 * (1 - position / 285)})`;
       ctx.stroke();
     }
   }
 }
 
-function plant(ctx, x, y, size, index, breeze) {
-  const bend = breeze * Math.sin(index * 1.2) * size;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(size, size);
-  const tip = bend / size;
-  line(ctx, [[0, 2], [tip * 0.5, -13], [tip, -29]], '#457d4f', 2.3);
-  const color = index % 3 ? '#639760' : '#79a967';
-  oval(ctx, -8 + tip * 0.35, -13, 11, 5, '#4f8655', 0.48);
-  oval(ctx, 9 + tip * 0.5, -18, 11, 5, color, -0.45);
-  oval(ctx, -6 + tip * 0.8, -23, 8, 4, color, 0.64);
-  oval(ctx, 2 + tip, -28, 5, 3, '#8db676', -0.75);
-  ctx.restore();
-}
-
-function bed(ctx, left, right, y, scale, humidity, breeze) {
-  const width = right - left;
-  const depth = 33 * scale;
-  const top = [[left + 19, y - depth], [right - 19, y - depth], [right, y], [left, y]];
-  shape(ctx, [[left, y], [right, y], [right - 7, y + 21 * scale], [left + 7, y + 21 * scale]], '#826b4c');
-  line(ctx, [[left + 6, y + 10 * scale], [right - 6, y + 10 * scale]], '#af9166', 2);
-  shape(ctx, top, '#b49b73', '#907852', 2);
-  const soil = `hsl(33 27% ${44 - humidity * 0.22}%)`;
-  shape(ctx, [[left + 23, y - depth + 4], [right - 23, y - depth + 4], [right - 7, y - 4], [left + 7, y - 4]], soil);
-  for (let index = 0; index < 7; index++) {
-    const x = left + width * (0.14 + index * 0.12);
-    plant(ctx, x, y - depth * 0.61, scale * 0.86, index, breeze);
-  }
-  for (let index = 0; index < 6; index++) {
-    const x = left + width * (0.20 + index * 0.12);
-    plant(ctx, x, y - 6, scale, index + 1, breeze);
-  }
-}
-
 function irrigation(ctx, active, time) {
-  line(ctx, [[781, 381], [773, 264], [744, 250], [435, 250]], '#708e87', 4);
-  if (active) line(ctx, [[779, 373], [771, 264], [744, 250], [435, 250]], '#67acc0', 2);
-  for (const x of [434, 515, 599, 684]) {
-    rounded(ctx, x - 6, 246, 12, 8, 3, '#3f6768');
+  const pipe = [[874, 438], [874, 233], [846, 216], [575, 216]];
+  line(ctx, pipe, '#234941', 9);
+  line(ctx, pipe, active ? '#6bd5ff' : '#90a89e', 3);
+  for (const x of [579, 648, 717, 786]) {
+    rounded(ctx, x - 5, 211, 10, 19, 2, '#234842');
+    rounded(ctx, x - 9, 226, 18, 5, 2, active ? '#72dfff' : '#a7b9ad');
     if (!active) continue;
-    for (let i = 0; i < 10; i++) {
-      const phase = ((time * 0.001 + i * 0.124 + x * 0.015) % 1);
-      const dx = (i % 5 - 2) * 9 * phase;
-      const y = 258 + phase * 104;
-      oval(ctx, x + dx, y, 1.4 + phase * 1.6, 3.5, `rgba(54, 142, 183, ${0.9 - phase * 0.4})`, dx * -0.02);
+    for (let i = 0; i < 22; i++) {
+      const phase = (time * .00137 + i * .317 + x * .002) % 1;
+      const dx = Math.sin(i * 7.12) * 42 * phase;
+      const y = 234 + phase * 19 + phase * phase * (x > 717 ? 133 : 111);
+      line(ctx, [[x + dx * .88, y - 6 * phase], [x + dx, y]], '#d2f9ff', 2);
+      oval(ctx, x + dx, y, 1.7, 2.8, '#68d2ff');
     }
   }
-  oval(ctx, 780, 413, 43, 11, '#637e7269');
-  rounded(ctx, 737, 378, 84, 32, 8, active ? '#428695' : '#6c8c83');
-  rounded(ctx, 751, 372, 53, 7, 4, '#3c655f');
-  rounded(ctx, 745, 396, 69, 11, 4, '#396368');
-  oval(ctx, 803, 386, 3, 3, active ? '#c8f5ed' : '#abbdb1');
+  rounded(ctx, 781, 436, 122, 52, 6, '#213e39');
+  rounded(ctx, 788, 441, 93, 40, 6, active ? '#2983a2' : '#6e8581');
+  for (let x = 798; x < 872; x += 8) line(ctx, [[x, 448], [x, 474]], '#254d4b', 3);
+  oval(ctx, 890, 451, 5, 5, active ? '#99edff' : '#95a399');
 }
 
-export function drawGreenhouse(ctx, reading, devices, time) {
+function tag(ctx, x, y, targetX, targetY, text, active) {
+  line(ctx, [[x, y], [x, targetY], [targetX, targetY]], '#faf9ec', 1.7);
+  oval(ctx, targetX, targetY, 5, 5, '#fffdf4');
+  oval(ctx, targetX, targetY, 3, 3, active ? '#ef7f35' : '#254b3c');
+  rounded(ctx, x - 48, y - 18, 96, 36, 5, active ? '#ffae68' : '#14392ff2');
+  ctx.fillStyle = active ? '#102f25' : '#f7f7ef';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 18px "Microsoft YaHei", sans-serif';
+  ctx.fillText(text, x, y + 1);
+}
+
+// Cache the thousands of static leaves and roof sections between motor frames.
+const backgrounds = new WeakMap();
+export function drawGreenhouse(ctx, reading, devices, time, annotations = true) {
+  const { width, height } = ctx.canvas;
+  const key = [width, height, reading.temperature, reading.humidity, reading.light, devices.lamp].join('/');
+  let layer = backgrounds.get(ctx);
+  if (!layer || layer.key !== key) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const bg = canvas.getContext('2d');
+    bg.scale(width / WORLD_WIDTH, height / WORLD_HEIGHT);
+    bg.lineJoin = 'round';
+    bg.lineCap = 'round';
+    architecture(bg, reading);
+    beds(bg, reading.humidity);
+    bg.fillStyle = `rgba(8, 27, 52, ${Math.max(0, 1 - reading.light / 5200) * .32})`;
+    bg.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    growLight(bg, devices.lamp);
+    layer = { canvas, key };
+    backgrounds.set(ctx, layer);
+  }
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  surroundings(ctx, reading.light, reading.temperature);
-  greenhouse(ctx);
-  growLight(ctx, devices.lamp);
+  ctx.drawImage(layer.canvas, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
   fan(ctx, devices.fan, time);
-  const breeze = devices.fan ? Math.sin(time * 0.008) * 3.5 : 0;
-  bed(ctx, 213, 465, 373, 0.76, reading.humidity, breeze);
-  bed(ctx, 489, 738, 373, 0.76, reading.humidity, breeze);
-  bed(ctx, 161, 464, 436, 1, reading.humidity, breeze);
-  bed(ctx, 489, 795, 436, 1, reading.humidity, breeze);
   irrigation(ctx, devices.pump, time);
-  line(ctx, [[102, 495], [102, 194], [478, 37], [852, 194], [852, 495]], '#426856', 8);
-  line(ctx, [[102, 194], [852, 194]], '#426856', 5);
-  line(ctx, [[108, 194], [478, 45], [846, 194]], '#90aa8d', 2);
-  line(ctx, [[102, 493], [852, 493]], '#4a705a', 5);
+  if (annotations) {
+    tag(ctx, 129, 188, 227, 251, '排风扇', devices.fan);
+    tag(ctx, 482, 70, 482, 150, '补光灯', devices.lamp);
+    tag(ctx, 736, 525, 781, 459, '灌溉泵', devices.pump);
+  }
 }

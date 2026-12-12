@@ -4,12 +4,8 @@ import {
 } from '../domain/Models';
 import type { ConditionCheck, PreviewResult, RuleDecision, SamplePoint, SampleRecord, SampleSeries } from '../domain/Models';
 
-const INK = '#15342A';
-const MUTED = '#52665D';
-const FOREST = '#104B3D';
-const MINT = '#E1EEDD';
-const PAPER = '#FFFFFF';
-const LINE = '#E3E9DE';
+import { PAPER, INK, MUTED, FOREST, MINT, LINE, SUN } from './Palette';
+
 const AMBER = '#77512D';
 const AMBER_BG = '#F8E4CC';
 
@@ -47,16 +43,16 @@ export struct RulePreview {
           ForEach(DEVICES, (item: Device) => {
             Text(deviceName(item) + (readDevice(this.report.devices, item) ? ' · 开' : ' · 关'))
               .fontSize(12).fontColor(FOREST).textAlign(TextAlign.Center).layoutWeight(1)
-              .padding({ top: 7, bottom: 7 }).borderRadius(10).backgroundColor(MINT)
+              .padding({ top: 7, bottom: 7 }).borderRadius(6).backgroundColor(MINT)
           }, (item: Device): string => item + ':' + readDevice(this.report.devices, item))
         }.width('100%')
         Text('命中 ' + this.report.matched + ' 条 · 切换 ' + this.report.changed +
           ' 台 · 优先级覆盖 ' + this.report.skipped + ' 条').fontSize(13).fontColor(MUTED)
-      }.width('100%').padding(14).borderRadius(16).backgroundColor(PAPER).alignItems(HorizontalAlign.Start)
+      }.width('100%').padding(14).borderRadius(6).backgroundColor(PAPER).alignItems(HorizontalAlign.Start)
 
       if (this.report.decisions.length === 0) {
         Text('还没有规则可预演').fontSize(14).fontColor(MUTED)
-          .width('100%').padding(14).borderRadius(16).backgroundColor(PAPER)
+          .width('100%').padding(14).borderRadius(6).backgroundColor(PAPER)
       }
       ForEach(this.report.decisions, (decision: RuleDecision) => {
         Column({ space: 8 }) {
@@ -77,7 +73,7 @@ export struct RulePreview {
               ' · 输入 ' + check.value + ' ' + sensorUnit(check.condition.sensor))
               .fontSize(13).fontColor(check.matched ? FOREST : MUTED)
           }, (check: ConditionCheck, index: number): string => index.toString())
-        }.width('100%').padding(14).borderRadius(15).backgroundColor(PAPER).alignItems(HorizontalAlign.Start)
+        }.width('100%').padding(14).borderRadius(6).backgroundColor(PAPER).alignItems(HorizontalAlign.Start)
       }, (decision: RuleDecision): string => JSON.stringify(decision))
     }.width('100%')
   }
@@ -92,7 +88,7 @@ struct TrendMetric {
     Column({ space: 5 }) {
       Text(this.label).fontSize(12).fontColor(MUTED)
       Text(this.value).fontSize(17).fontWeight(FontWeight.Bold).fontColor(INK).maxLines(1).minFontSize(13)
-    }.alignItems(HorizontalAlign.Start).padding(10).backgroundColor(MINT).borderRadius(12).layoutWeight(1)
+    }.alignItems(HorizontalAlign.Start).padding(10).backgroundColor(MINT).borderRadius(6).layoutWeight(1)
   }
 }
 
@@ -147,10 +143,10 @@ export struct TrendPanel {
           Row({ space: 2 }) {
             ForEach(this.series.points, (point: SamplePoint) => {
               Column() {
-                Rect().height(this.barHeight(point.value)).width('100%').fill(FOREST).radius(3)
+                Rect().height(this.barHeight(point.value)).width('100%').fill(point.id === this.samples[0]?.id ? SUN : FOREST).radius(1)
               }.height(76).justifyContent(FlexAlign.End).layoutWeight(1)
             }, (point: SamplePoint): string => point.id + ':' + point.value + ':' +
-              this.series.minimum + ':' + this.series.maximum)
+              this.series.minimum + ':' + this.series.maximum + ':' + this.samples[0]?.id)
           }.width('100%').padding({ bottom: 1 }).border({ width: { bottom: 1 }, color: LINE })
             .accessibilityText(sensorName(this.sensor) + '采样趋势，' + this.series.points.length + ' 个数据点')
           Row() {
@@ -158,9 +154,9 @@ export struct TrendPanel {
             Blank()
             Text('较新 · ' + this.series.points.length + ' 个样本').fontSize(11).fontColor(MUTED)
           }.width('100%')
-          Text('柱高按当前范围内的最低值和最高值缩放').fontSize(11).fontColor(MUTED)
+          Text('橙色为最新一次，柱高按本段最低和最高值缩放').fontSize(11).fontColor(MUTED)
         }
-      }.width('100%').padding(14).backgroundColor(PAPER).borderRadius(16).alignItems(HorizontalAlign.Start)
+      }.width('100%').padding(14).backgroundColor(PAPER).borderRadius(6).alignItems(HorizontalAlign.Start)
 
       if (this.samples.length > 0) {
         Text('最近采样').fontSize(17).fontWeight(FontWeight.Bold).fontColor(INK).width('100%')
@@ -172,7 +168,7 @@ export struct TrendPanel {
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
             Text(readSensor(sample.reading, this.sensor) + ' ' + sensorUnit(this.sensor))
               .fontSize(15).fontWeight(FontWeight.Medium).fontColor(FOREST)
-          }.width('100%').padding(12).backgroundColor(PAPER).borderRadius(14)
+          }.width('100%').padding({ top: 3, bottom: 12 }).border({ width: { bottom: 1 }, color: LINE })
         }, (sample: SampleRecord): string => sample.id + ':' + this.sensor)
       }
     }.width('100%')

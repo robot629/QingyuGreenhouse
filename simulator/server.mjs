@@ -14,6 +14,7 @@ const SCENARIOS = {
 const ROUND_LIMIT = 12;
 const ASSETS = new Map([
   ['/', ['index.html', 'text/html']],
+  ['/base.css', ['base.css', 'text/css']],
   ['/panel.css', ['panel.css', 'text/css']],
   ['/panel.mjs', ['panel.mjs', 'text/javascript']],
   ['/greenhouse/', ['greenhouse.html', 'text/html']],
@@ -108,6 +109,10 @@ export function createSimulator() {
         const round = rounds[0];
         round.readAt ??= new Date().toISOString();
         send(response, 200, round.sample);
+        return;
+      }
+      if (request.method === 'GET' && request.url === '/api/scenarios') {
+        send(response, 200, SCENARIOS);
         return;
       }
       if (request.method === 'GET' && request.url === '/api/state') {

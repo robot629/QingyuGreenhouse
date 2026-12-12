@@ -9,20 +9,19 @@
   <script type="module" src="./scene.mjs"></script>
 </head>
 <body>
-  <header class="site-header">
-    <div class="frame header-content">
-      <a class="brand" href="/"><span class="leaf" aria-hidden="true"></span>青屿温室</a>
-      <nav aria-label="仿真平台导航">
-        <a href="/">采样控制台</a>
-        <a href="/greenhouse/" aria-current="page">动态温室</a>
-      </nav>
-    </div>
-  </header>
+  <header class="site-header"><div class="frame">
+    <a href="/" class="brand"><svg aria-hidden="true" viewBox="0 0 40 38"><path fill="none" stroke="#fffdf6" stroke-width="3" stroke-linejoin="round" d="M5 31V16L16 7l11 9v15H5Zm11 0V19m1-12h7l11 9v15h-8"/><circle fill="#ff9852" cx="33" cy="7" r="4"/></svg>青屿温室</a>
+    <nav aria-label="平台导航">
+      <a href="/" >数据采集</a>
+      <a href="/greenhouse/" aria-current="page">动态温室</a>
+    </nav>
+    <span id="connection" role="status">正在连接</span>
+  </div></header>
   <main class="frame">
     <div class="page-heading">
       <div>
         <h1>动态温室</h1>
-        <p class="intro">观察排风、灌溉和补光在温室中的变化。</p>
+
       </div>
       <div class="switcher" role="group" aria-label="温室模式">
         <button id="linked-mode" type="button" aria-pressed="true">应用联动</button>
@@ -31,11 +30,13 @@
     </div>
     <div class="layout">
       <section class="stage" aria-labelledby="scene-title">
-        <div class="stage-top">
-          <h2 id="scene-title">温室视图</h2>
-          <p id="connection" class="connection" role="status">正在连接</p>
+        <h2 id="scene-title" class="sr-only">温室视图</h2>
+        <div class="viewport">
+          <button id="expand" type="button" aria-label="放大温室视图" title="放大温室视图">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+          </button>
+          <canvas id="greenhouse" width="960" height="570" aria-hidden="true"></canvas>
         </div>
-        <canvas id="greenhouse" width="960" height="570" aria-hidden="true"></canvas>
         <div class="stage-bottom" role="status">
           <strong id="sample-label">正在获取采样</strong>
           <span id="sample-status">等待仿真服务</span>
@@ -43,20 +44,21 @@
       </section>
       <aside class="details" aria-label="温室当前状态">
         <section class="card" aria-labelledby="reading-title">
-          <h2 id="reading-title">场景读数</h2>
+          <h2 id="reading-title">环境读数</h2>
           <dl class="readings">
-            <div><dt>温度</dt><dd><strong id="temperature">—</strong> °C</dd></div>
-            <div><dt>土壤湿度</dt><dd><strong id="humidity">—</strong> %</dd></div>
-            <div><dt>光照</dt><dd><strong id="light">—</strong> lx</dd></div>
-          </dl>
+          <div><dt>温度</dt><dd><strong id="temperature">—</strong> °C</dd></div>
+          <div><dt>土壤湿度</dt><dd><strong id="humidity">—</strong> %</dd></div>
+          <div><dt>光照</dt><dd><strong id="light">—</strong> lx</dd></div>
+        </dl>
         </section>
         <section class="card" aria-labelledby="devices-title">
-          <h2 id="devices-title">设备状态</h2>
+          <h2 id="devices-title">设备运行</h2>
           <ul class="devices" id="devices">
-            <li data-device="fan"><span class="device-mark" aria-hidden="true"></span><span class="device-name">排风扇</span><span class="device-value">关闭</span><button type="button" hidden>开启</button></li>
-            <li data-device="pump"><span class="device-mark" aria-hidden="true"></span><span class="device-name">灌溉泵</span><span class="device-value">关闭</span><button type="button" hidden>开启</button></li>
-            <li data-device="lamp"><span class="device-mark" aria-hidden="true"></span><span class="device-name">补光灯</span><span class="device-value">关闭</span><button type="button" hidden>开启</button></li>
+            <li data-device="fan"><span class="device-name"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1.7"/><path d="M11 10C8 6 11 3 14 5Q16 6 13 10M14 11C18 8 21 11 19 14Q18 16 14 13M13 14C16 18 13 21 10 19Q8 18 11 14M10 13C6 16 3 13 5 10Q6 8 10 11"/></svg>排风扇</span><span class="device-value">关闭</span><button type="button" hidden>开启</button></li>
+            <li data-device="pump"><span class="device-name"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C9 7 5 10 5 14a7 7 0 0 0 14 0c0-4-4-7-7-12ZM8.5 14a3.5 3.5 0 0 0 3.5 3.5"/></svg>灌溉泵</span><span class="device-value">关闭</span><button type="button" hidden>开启</button></li>
+            <li data-device="lamp"><span class="device-name"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M8 6h8l5 7H3l5-7Zm1 7a3 3 0 0 0 6 0M12 19v3m-6-5-2 3m14-3 2 3"/></svg>补光灯</span><span class="device-value">关闭</span><button type="button" hidden>开启</button></li>
           </ul>
+          <div class="key"><label><input type="checkbox" id="annotations" checked> 显示设备标注</label></div>
           <p id="mode-note">在采样控制台发布读数，再到应用点「采样并回传」。</p>
           <a id="console-link" class="console-link" href="/">前往采样控制台 <span aria-hidden="true">→</span></a>
         </section>
